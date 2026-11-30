@@ -549,6 +549,8 @@ public class SeoService {
                 case "FR", "FRA" -> "Fransız";
                 case "IT", "ITA" -> "İtalyan";
                 case "ES", "ESP" -> "İspanyol";
+                case "PT", "PRT" -> "Portekiz";
+                case "BR", "BRA" -> "Brezilya";
                 case "RU", "RUS" -> "Rus";
                 case "TR", "TUR" -> "Türk";
                 default -> country.trim().toUpperCase(Locale.ROOT);

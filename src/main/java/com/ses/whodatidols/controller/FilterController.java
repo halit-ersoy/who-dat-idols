@@ -177,6 +177,9 @@ public class FilterController {
             case "au":
             case "aus":
                 return "Avustralya";
+            case "pt":
+            case "prt":
+                return "Portekiz";
             default:
                 return code.toUpperCase();
         }

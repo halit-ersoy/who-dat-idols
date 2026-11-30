@@ -214,6 +214,8 @@ public class HomeController {
             return "pl";
         if (lang.contains("avustral") || lang.contains("austral"))
             return "au";
+        if (lang.contains("portekiz") || lang.contains("portugu"))
+            return "pt";
         return "kr"; // Bilinmiyorsa Kore varsay
     }
 

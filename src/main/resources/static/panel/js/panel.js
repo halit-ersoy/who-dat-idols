@@ -3944,7 +3944,7 @@ document.addEventListener('DOMContentLoaded', function () {
             'CA': 'ca', 'ES': 'es', 'IN': 'in', 'VN': 'vn',
             'KH': 'kh', 'EE': 'ee', 'DE': 'de', 'FR': 'fr',
             'HR': 'hr', 'NL': 'nl', 'GB': 'gb', 'AT': 'at', 'IT': 'it',
-            'PL': 'pl', 'AR': 'ar', 'BR': 'br', 'IE': 'ie', 'AU': 'au'
+            'PL': 'pl', 'AR': 'ar', 'BR': 'br', 'IE': 'ie', 'AU': 'au', 'PT': 'pt'
         };
         const mappedCountry = countryMap[countryCode] || countryCode;
         const langMap = {
