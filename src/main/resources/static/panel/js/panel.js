@@ -4779,6 +4779,8 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     let currentWeeklyBestPlatform = 'whodatidols';
+    let currentClickStatsSort = 'newest';
+    let cachedClickStatsData = null;
 
     function initWeeklyBestPlatformSwitch() {
         const radios = document.querySelectorAll('input[name="weeklyBestPlatform"]');
@@ -4788,6 +4790,141 @@ document.addEventListener('DOMContentLoaded', function () {
                 fetchViewStats(currentWeeklyBestPlatform);
             });
         });
+
+        const sortRadios = document.querySelectorAll('input[name="clickStatsSort"]');
+        sortRadios.forEach(radio => {
+            radio.addEventListener('change', (e) => {
+                currentClickStatsSort = e.target.value;
+                if (cachedClickStatsData) {
+                    renderClickStatsLists(cachedClickStatsData);
+                }
+            });
+        });
+    }
+
+    function escapeHtmlPanel(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function renderClickStatsLists(data) {
+        const upcomingList = document.getElementById('upcomingClicksList');
+        const newSeriesList = document.getElementById('newSeriesClicksList');
+        const newMoviesList = document.getElementById('newMoviesClicksList');
+
+        const sortByMode = (arr, isUpcoming) => {
+            const copy = Array.isArray(arr) ? [...arr] : [];
+            if (currentClickStatsSort === 'clicks') {
+                copy.sort((a, b) => ((b.clickCount || 0) - (a.clickCount || 0)) || ((b.weeklyClickCount || 0) - (a.weeklyClickCount || 0)));
+            } else if (!isUpcoming) {
+                copy.sort((a, b) => {
+                    const da = a.uploadDate ? new Date(a.uploadDate).getTime() : 0;
+                    const db = b.uploadDate ? new Date(b.uploadDate).getTime() : 0;
+                    return db - da;
+                });
+            }
+            return copy;
+        };
+
+        if (upcomingList) {
+            upcomingList.innerHTML = '';
+            const items = sortByMode(data.upcoming, true);
+            if (items.length === 0) {
+                upcomingList.innerHTML = '<div class="loading-state" style="color: rgba(255,255,255,0.4);">Yüklenecek içerik yok</div>';
+            } else {
+                items.forEach((item, index) => {
+                    const rank = index + 1;
+                    const slugText = item.Slug ? `/${item.Slug}` : '';
+                    const el = document.createElement('div');
+                    el.className = 'weekly-best-item';
+                    el.innerHTML = `
+                        <div class="weekly-best-rank rank-${rank <= 3 ? rank : 'other'}">${rank}</div>
+                        <img src="/media/image/${item.ID}" alt="${escapeHtmlPanel(item.Name || 'Poster')}" class="weekly-best-poster" onerror="this.onerror=null; this.src='/images/placeholder.webp'">
+                        <div class="weekly-best-details">
+                            <span class="weekly-best-name" title="${escapeHtmlPanel(item.Name)}">${escapeHtmlPanel(item.Name)}</span>
+                            <div class="click-stat-submeta">
+                                ${slugText ? `<span class="click-stat-slug" title="${escapeHtmlPanel(slugText)}">${escapeHtmlPanel(slugText)}</span>` : ''}
+                                <span>Haftalık: ${item.weeklyClickCount || 0}</span>
+                            </div>
+                        </div>
+                        <div class="click-stat-views-col">
+                            <span class="weekly-best-views-badge"><i class="fas fa-arrow-pointer" style="font-size:0.75rem; margin-right:3px;"></i> ${item.clickCount || 0} tıklanma</span>
+                            <span class="click-stat-subcount">Bugün: ${item.todayClickCount || 0}</span>
+                        </div>
+                    `;
+                    upcomingList.appendChild(el);
+                });
+            }
+        }
+
+        if (newSeriesList) {
+            newSeriesList.innerHTML = '';
+            const items = sortByMode(data.newSeries, false);
+            if (items.length === 0) {
+                newSeriesList.innerHTML = '<div class="loading-state" style="color: rgba(255,255,255,0.4);">Yeni dizi verisi yok</div>';
+            } else {
+                items.forEach((item, index) => {
+                    const rank = index + 1;
+                    const sType = item.SeriesType || 'Dizi';
+                    const secClicks = item.sectionClickCount || 0;
+                    const el = document.createElement('div');
+                    el.className = 'weekly-best-item';
+                    el.innerHTML = `
+                        <div class="weekly-best-rank rank-${rank <= 3 ? rank : 'other'}">${rank}</div>
+                        <img src="/media/image/${item.ID}" alt="${escapeHtmlPanel(item.Name || 'Poster')}" class="weekly-best-poster" onerror="this.onerror=null; this.src='/images/placeholder.webp'">
+                        <div class="weekly-best-details">
+                            <span class="weekly-best-name" title="${escapeHtmlPanel(item.Name)}">${escapeHtmlPanel(item.Name)}</span>
+                            <div class="click-stat-submeta">
+                                <span>${escapeHtmlPanel(sType)}</span>
+                                <span>• Haftalık: ${item.weeklyClickCount || 0}</span>
+                                ${secClicks > 0 ? `<span>• Kart: ${secClicks}</span>` : ''}
+                            </div>
+                        </div>
+                        <div class="click-stat-views-col">
+                            <span class="weekly-best-views-badge"><i class="fas fa-arrow-pointer" style="font-size:0.75rem; margin-right:3px;"></i> ${item.clickCount || 0} tıklanma</span>
+                            <span class="click-stat-subcount">Bölüm izlenme: ${item.viewCount || 0}</span>
+                        </div>
+                    `;
+                    newSeriesList.appendChild(el);
+                });
+            }
+        }
+
+        if (newMoviesList) {
+            newMoviesList.innerHTML = '';
+            const items = sortByMode(data.newMovies, false);
+            if (items.length === 0) {
+                newMoviesList.innerHTML = '<div class="loading-state" style="color: rgba(255,255,255,0.4);">Yeni film verisi yok</div>';
+            } else {
+                items.forEach((item, index) => {
+                    const rank = index + 1;
+                    const secClicks = item.sectionClickCount || 0;
+                    const el = document.createElement('div');
+                    el.className = 'weekly-best-item';
+                    el.innerHTML = `
+                        <div class="weekly-best-rank rank-${rank <= 3 ? rank : 'other'}">${rank}</div>
+                        <img src="/media/image/${item.ID}" alt="${escapeHtmlPanel(item.Name || 'Poster')}" class="weekly-best-poster" onerror="this.onerror=null; this.src='/images/placeholder.webp'">
+                        <div class="weekly-best-details">
+                            <span class="weekly-best-name" title="${escapeHtmlPanel(item.Name)}">${escapeHtmlPanel(item.Name)}</span>
+                            <div class="click-stat-submeta">
+                                <span>Film</span>
+                                <span>• Haftalık: ${item.weeklyClickCount || 0}</span>
+                                ${secClicks > 0 ? `<span>• Kart: ${secClicks}</span>` : ''}
+                            </div>
+                        </div>
+                        <div class="click-stat-views-col">
+                            <span class="weekly-best-views-badge"><i class="fas fa-arrow-pointer" style="font-size:0.75rem; margin-right:3px;"></i> ${item.clickCount || 0} tıklanma</span>
+                            <span class="click-stat-subcount">İzlenme: ${item.viewCount || 0}</span>
+                        </div>
+                    `;
+                    newMoviesList.appendChild(el);
+                });
+            }
+        }
     }
 
     function fetchViewStats(platform) {
@@ -4814,9 +4951,9 @@ document.addEventListener('DOMContentLoaded', function () {
                             el.className = 'weekly-best-item';
                             el.innerHTML = `
                                 <div class="weekly-best-rank rank-${rank <= 3 ? rank : 'other'}">${rank}</div>
-                                <img src="/media/image/${item.ID}" alt="${item.name || 'Poster'}" class="weekly-best-poster" onerror="this.onerror=null; this.src='/images/placeholder.webp'">
+                                <img src="/media/image/${item.ID}" alt="${escapeHtmlPanel(item.name || 'Poster')}" class="weekly-best-poster" onerror="this.onerror=null; this.src='/images/placeholder.webp'">
                                 <div class="weekly-best-details">
-                                    <span class="weekly-best-name" title="${item.name}">${item.name}</span>
+                                    <span class="weekly-best-name" title="${escapeHtmlPanel(item.name)}">${escapeHtmlPanel(item.name)}</span>
                                 </div>
                                 <div class="weekly-best-views">
                                     <span class="weekly-best-views-badge"><i class="fas fa-play" style="font-size:0.75rem; margin-right:3px;"></i> ${item.weeklyViewCount || 0} izlenme</span>
@@ -4838,9 +4975,9 @@ document.addEventListener('DOMContentLoaded', function () {
                             el.className = 'weekly-best-item';
                             el.innerHTML = `
                                 <div class="weekly-best-rank rank-${rank <= 3 ? rank : 'other'}">${rank}</div>
-                                <img src="/media/image/${item.ID}" alt="${item.name || 'Poster'}" class="weekly-best-poster" onerror="this.onerror=null; this.src='/images/placeholder.webp'">
+                                <img src="/media/image/${item.ID}" alt="${escapeHtmlPanel(item.name || 'Poster')}" class="weekly-best-poster" onerror="this.onerror=null; this.src='/images/placeholder.webp'">
                                 <div class="weekly-best-details">
-                                    <span class="weekly-best-name" title="${item.name}">${item.name}</span>
+                                    <span class="weekly-best-name" title="${escapeHtmlPanel(item.name)}">${escapeHtmlPanel(item.name)}</span>
                                 </div>
                                 <div class="weekly-best-views">
                                     <span class="weekly-best-views-badge"><i class="fas fa-play" style="font-size:0.75rem; margin-right:3px;"></i> ${item.weeklyViewCount || 0} izlenme</span>
@@ -4853,7 +4990,16 @@ document.addEventListener('DOMContentLoaded', function () {
             })
             .catch(err => console.error("Weekly best stats error:", err));
 
-        // Fetch main view stats
+        // Fetch click stats (Upcoming, New Series, New Movies)
+        fetch(`/admin/click-stats?platform=${encodeURIComponent(activePlatform)}`)
+            .then(res => res.json())
+            .then(data => {
+                cachedClickStatsData = data;
+                renderClickStatsLists(data);
+            })
+            .catch(err => console.error("Click stats error:", err));
+
+        // Fetch main view & click stats
         fetch(`/admin/view-stats?platform=${encodeURIComponent(activePlatform)}`)
             .then(res => res.json())
             .then(stats => {
@@ -4863,15 +5009,29 @@ document.addEventListener('DOMContentLoaded', function () {
                 stats.forEach(item => {
                     const tr = document.createElement('tr');
                     const isMovie = item.Type === 'Movie';
-                    tr.setAttribute('data-type', isMovie ? 'movies' : 'series');
+                    const isUpcoming = item.Type === 'Upcoming';
+                    const dataType = isUpcoming ? 'upcoming' : (isMovie ? 'movies' : 'series');
+                    const typeLabel = isUpcoming ? 'Yüklenecek' : (isMovie ? 'Film' : 'Dizi');
+                    const totalCounterVal = isUpcoming ? (item.clickCount || 0) : (item.viewCount || 0);
+                    tr.setAttribute('data-type', dataType);
                     tr.innerHTML = `
-                        <td style="font-weight: 600;">${item.Name}</td>
-                        <td><span class="item-type">${isMovie ? 'Film' : 'Dizi'}</span></td>
-                        <td style="text-align: center;"><span class="badge" style="background: rgba(var(--primary-rgb), 0.15); color: var(--primary); font-weight: 700; padding: 6px 12px; border-radius: 6px;">${item.weeklyViewCount || 0}</span></td>
+                        <td style="font-weight: 600;">${escapeHtmlPanel(item.Name)}</td>
+                        <td><span class="item-type">${typeLabel}</span></td>
+                        <td style="text-align: center;">
+                            <span class="badge" style="background: rgba(var(--primary-rgb), 0.15); color: var(--primary); font-weight: 700; padding: 6px 12px; border-radius: 6px;">
+                                ${item.weeklyClickCount || 0} / ${item.clickCount || 0}
+                            </span>
+                        </td>
+                        <td style="text-align: center;">
+                            ${isUpcoming
+                                ? '<span style="color: rgba(255,255,255,0.4);">—</span>'
+                                : `<span class="badge" style="background: rgba(var(--primary-rgb), 0.15); color: var(--primary); font-weight: 700; padding: 6px 12px; border-radius: 6px;">${item.weeklyViewCount || 0}</span>`
+                            }
+                        </td>
                         <td>
-                            <div class="premium-counter">
+                            <div class="premium-counter" title="${isUpcoming ? 'Toplam Tıklanma' : 'Toplam İzlenme'}">
                                 <button class="spin-btn minus" onclick="stepViewCount('${item.ID}', -1)"><i class="fas fa-minus"></i></button>
-                                <input type="number" class="view-input" value="${item.viewCount}" id="view_input_${item.ID}">
+                                <input type="number" class="view-input" value="${totalCounterVal}" id="view_input_${item.ID}">
                                 <button class="spin-btn plus" onclick="stepViewCount('${item.ID}', 1)"><i class="fas fa-plus"></i></button>
                             </div>
                         </td>
@@ -4941,8 +5101,8 @@ document.addEventListener('DOMContentLoaded', function () {
             body: formData
         }).then(res => {
             if (res.ok) {
-                alert("İzlenme sayısı başarıyla güncellendi.");
-                // Sync with other tables if needed, or just let it be
+                alert(type === 'Upcoming' ? "Tıklanma sayısı başarıyla güncellendi." : "İzlenme sayısı başarıyla güncellendi.");
+                fetchViewStats(currentWeeklyBestPlatform);
             } else {
                 res.text().then(msg => alert("Hata: " + msg));
             }

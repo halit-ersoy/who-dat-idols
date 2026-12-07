@@ -67,6 +67,11 @@ export function initNewProgramsSection() {
                 const tempDiv = document.createElement('div');
                 tempDiv.innerHTML = createProgramItemHTML(program, i);
                 const card = tempDiv.firstElementChild;
+                card.addEventListener('click', () => {
+                    try {
+                        sessionStorage.setItem('wdiClickSource', JSON.stringify({ path: program.videoUrl, source: 'new_programs', ts: Date.now() }));
+                    } catch (_) {}
+                });
                 handleImageSkeleton(card.querySelector('img'));
                 fragment.appendChild(card);
             });
@@ -178,6 +183,11 @@ export function initNewProgramsSection() {
                 </a>
             `;
             const card = tempDiv.firstElementChild;
+            card.addEventListener('click', () => {
+                try {
+                    sessionStorage.setItem('wdiClickSource', JSON.stringify({ path: program.videoUrl, source: 'new_programs', ts: Date.now() }));
+                } catch (_) {}
+            });
             handleImageSkeleton(card.querySelector('img'));
             newProgramsCarousel.appendChild(card);
         });

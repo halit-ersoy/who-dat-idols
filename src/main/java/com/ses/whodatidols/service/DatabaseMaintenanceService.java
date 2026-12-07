@@ -8,6 +8,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 @Service
+@SuppressWarnings({"SqlResolve", "SqlNoDataSourceInspection"})
 public class DatabaseMaintenanceService {
 
     private static final Logger logger = LoggerFactory.getLogger(DatabaseMaintenanceService.class);
@@ -24,13 +25,15 @@ public class DatabaseMaintenanceService {
      */
     @Scheduled(cron = "0 0 0 * * ?")
     public void cleanupOldViewLogs() {
-        logger.info("Starting scheduled cleanup of old content view logs...");
+        logger.info("Starting scheduled cleanup of old content view and click logs...");
         try {
             int deletedRows = jdbcTemplate.update(
                     "DELETE FROM [dbo].[ContentViewLog] WHERE [ViewedAt] < DATEADD(day, -30, GETDATE())");
-            logger.info("Cleanup finished. Deleted {} log rows older than 30 days.", deletedRows);
+            int deletedClickRows = jdbcTemplate.update(
+                    "DELETE FROM [dbo].[ContentClickLog] WHERE [ClickedAt] < DATEADD(day, -90, GETDATE())");
+            logger.info("Cleanup finished. Deleted {} view log rows (>30d) and {} click log rows (>90d).", deletedRows, deletedClickRows);
         } catch (Exception e) {
-            logger.error("Error occurred during content view log cleanup: {}", e.getMessage(), e);
+            logger.error("Error occurred during content log cleanup: {}", e.getMessage(), e);
         }
     }
 

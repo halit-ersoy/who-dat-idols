@@ -94,6 +94,37 @@ public class SystemSettingRepository {
                     BEGIN
                         ALTER TABLE Upcoming ADD Categories NVARCHAR(500) NULL;
                     END
+                    IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Upcoming' AND COLUMN_NAME = 'clickCount')
+                    BEGIN
+                        ALTER TABLE Upcoming ADD clickCount INT NOT NULL CONSTRAINT DF_Upcoming_clickCount DEFAULT 0;
+                    END
+                    IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Series' AND COLUMN_NAME = 'clickCount')
+                    BEGIN
+                        ALTER TABLE Series ADD clickCount INT NOT NULL CONSTRAINT DF_Series_clickCount DEFAULT 0;
+                    END
+                    IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Movie' AND COLUMN_NAME = 'clickCount')
+                    BEGIN
+                        ALTER TABLE Movie ADD clickCount INT NOT NULL CONSTRAINT DF_Movie_clickCount DEFAULT 0;
+                    END
+                    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[ContentClickLog]') AND type in (N'U'))
+                    BEGIN
+                        CREATE TABLE [dbo].[ContentClickLog] (
+                            [ID] UNIQUEIDENTIFIER DEFAULT NEWID() PRIMARY KEY,
+                            [ContentId] UNIQUEIDENTIFIER NOT NULL,
+                            [ContentType] NVARCHAR(30) NOT NULL,
+                            [Source] NVARCHAR(50) NULL,
+                            [Platform] NVARCHAR(20) NULL,
+                            [ClickedAt] DATETIME DEFAULT GETDATE() NOT NULL
+                        );
+                    END
+                    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'idx_contentclicklog_clickedat' AND object_id = OBJECT_ID('ContentClickLog'))
+                    BEGIN
+                        CREATE NONCLUSTERED INDEX idx_contentclicklog_clickedat ON [dbo].[ContentClickLog]([ClickedAt] DESC, [ContentId]);
+                    END
+                    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'idx_contentclicklog_type_clickedat' AND object_id = OBJECT_ID('ContentClickLog'))
+                    BEGIN
+                        CREATE NONCLUSTERED INDEX idx_contentclicklog_type_clickedat ON [dbo].[ContentClickLog]([ContentType], [ClickedAt] DESC);
+                    END
                     """);
 
             // Ensure GetUpcoming Stored Procedure exists and returns correct items and slugs

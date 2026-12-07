@@ -3383,147 +3383,211 @@ public class AdminController {
     }
 
 
-    @GetMapping("/view-stats")
-
-    public ResponseEntity<List<Map<String, Object>>> getViewStats(
-
+    @GetMapping("/click-stats")
+    public ResponseEntity<Map<String, Object>> getClickStats(
             @RequestParam(value = "platform", defaultValue = "whodatidols") String platform) {
-
-
         boolean isBldizi = "bldizi".equalsIgnoreCase(platform);
-
         boolean isAll = "all".equalsIgnoreCase(platform);
 
+        String upcomingWhere = isAll ? "" : (isBldizi
+                ? """
+                  WHERE (U.Genre IN ('BL', 'GL') OR U.isBl = 1
+                         OR EXISTS (SELECT 1 FROM Series S WHERE S.ID = U.ReferenceId AND (S.SeriesType IN ('BL', 'GL') OR S.isBl = 1 OR EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S.ID AND SC.CategoryID IN (52, 63))))
+                         OR EXISTS (SELECT 1 FROM Movie M WHERE M.ID = U.ReferenceId AND (M.MovieType IN ('BL', 'GL') OR M.isBl = 1 OR EXISTS (SELECT 1 FROM MovieCategories MC WHERE MC.MovieID = M.ID AND MC.CategoryID IN (52, 63)))))
+                  """
+                : """
+                  WHERE (U.Genre IS NULL OR U.Genre NOT IN ('BL', 'GL')) AND (U.isBl = 0 OR U.isBl IS NULL)
+                    AND NOT EXISTS (SELECT 1 FROM Series S WHERE S.ID = U.ReferenceId AND (S.SeriesType IN ('BL', 'GL') OR S.isBl = 1 OR EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S.ID AND SC.CategoryID IN (52, 63))))
+                    AND NOT EXISTS (SELECT 1 FROM Movie M WHERE M.ID = U.ReferenceId AND (M.MovieType IN ('BL', 'GL') OR M.isBl = 1 OR EXISTS (SELECT 1 FROM MovieCategories MC WHERE MC.MovieID = M.ID AND MC.CategoryID IN (52, 63))))
+                  """);
+
+        String upcomingSql = """
+                SELECT
+                    U.ID,
+                    U.Name,
+                    COALESCE(NULLIF(U.Slug, ''), LOWER(REPLACE(REPLACE(U.Name, ' ', '-'), '''', ''))) AS Slug,
+                    U.[Type],
+                    U.[Datetime],
+                    ISNULL(U.clickCount, 0) AS clickCount,
+                    ISNULL(CL.WeeklyClicks, 0) AS weeklyClickCount,
+                    ISNULL(CL.TodayClicks, 0) AS todayClickCount
+                FROM Upcoming U
+                LEFT JOIN (
+                    SELECT
+                        ContentId,
+                        SUM(CASE WHEN ClickedAt >= DATEADD(day, -7, GETDATE()) THEN 1 ELSE 0 END) AS WeeklyClicks,
+                        SUM(CASE WHEN ClickedAt >= DATEADD(day, -1, GETDATE()) THEN 1 ELSE 0 END) AS TodayClicks
+                    FROM [dbo].[ContentClickLog]
+                    WHERE ContentType = 'Upcoming'
+                    GROUP BY ContentId
+                ) CL ON U.ID = CL.ContentId
+                """ + upcomingWhere + """
+                ORDER BY ISNULL(CL.WeeklyClicks, 0) DESC, ISNULL(U.clickCount, 0) DESC, U.[Datetime], U.Name
+                """;
+
+        String seriesWhere = isAll ? "WHERE (S.IsHidden = 0 OR S.IsHidden IS NULL) " : (isBldizi
+                ? "WHERE (S.IsHidden = 0 OR S.IsHidden IS NULL) AND (S.SeriesType IN ('BL', 'GL') OR S.isBl = 1 OR EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S.ID AND SC.CategoryID IN (52, 63))) "
+                : "WHERE (S.IsHidden = 0 OR S.IsHidden IS NULL) AND (S.isBl = 0 OR S.isBl IS NULL) AND (S.SeriesType IS NULL OR S.SeriesType NOT IN ('BL', 'GL')) AND NOT EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S.ID AND SC.CategoryID IN (52, 63)) ");
+
+        String newSeriesSql = """
+                SELECT TOP 30
+                    S.ID,
+                    S.Name,
+                    S.slug AS Slug,
+                    ISNULL(S.SeriesType, 'Dizi') AS SeriesType,
+                    S.uploadDate,
+                    ISNULL(S.clickCount, 0) AS clickCount,
+                    ISNULL(CL.WeeklyClicks, 0) AS weeklyClickCount,
+                    ISNULL(CL.SectionClicks, 0) AS sectionClickCount,
+                    ISNULL(S.viewCount, 0) AS viewCount
+                FROM Series S
+                LEFT JOIN (
+                    SELECT
+                        ContentId,
+                        SUM(CASE WHEN ClickedAt >= DATEADD(day, -7, GETDATE()) THEN 1 ELSE 0 END) AS WeeklyClicks,
+                        SUM(CASE WHEN Source IN ('new_series', 'new_programs') THEN 1 ELSE 0 END) AS SectionClicks
+                    FROM [dbo].[ContentClickLog]
+                    WHERE ContentType = 'Series'
+                    GROUP BY ContentId
+                ) CL ON S.ID = CL.ContentId
+                """ + seriesWhere + """
+                ORDER BY S.uploadDate DESC, ISNULL(S.clickCount, 0) DESC
+                """;
+
+        String moviesWhere = isAll ? "WHERE (M.IsHidden = 0 OR M.IsHidden IS NULL) " : (isBldizi
+                ? "WHERE (M.IsHidden = 0 OR M.IsHidden IS NULL) AND (M.MovieType IN ('BL', 'GL') OR M.isBl = 1 OR EXISTS (SELECT 1 FROM MovieCategories MC WHERE MC.MovieID = M.ID AND MC.CategoryID IN (52, 63))) "
+                : "WHERE (M.IsHidden = 0 OR M.IsHidden IS NULL) AND (M.isBl = 0 OR M.isBl IS NULL) AND (M.MovieType IS NULL OR M.MovieType NOT IN ('BL', 'GL')) AND NOT EXISTS (SELECT 1 FROM MovieCategories MC WHERE MC.MovieID = M.ID AND MC.CategoryID IN (52, 63)) ");
+
+        String newMoviesSql = """
+                SELECT TOP 30
+                    M.ID,
+                    M.Name,
+                    M.slug AS Slug,
+                    M.uploadDate,
+                    ISNULL(M.clickCount, 0) AS clickCount,
+                    ISNULL(CL.WeeklyClicks, 0) AS weeklyClickCount,
+                    ISNULL(CL.SectionClicks, 0) AS sectionClickCount,
+                    ISNULL(M.viewCount, 0) AS viewCount
+                FROM Movie M
+                LEFT JOIN (
+                    SELECT
+                        ContentId,
+                        SUM(CASE WHEN ClickedAt >= DATEADD(day, -7, GETDATE()) THEN 1 ELSE 0 END) AS WeeklyClicks,
+                        SUM(CASE WHEN Source = 'new_movies' THEN 1 ELSE 0 END) AS SectionClicks
+                    FROM [dbo].[ContentClickLog]
+                    WHERE ContentType = 'Movie'
+                    GROUP BY ContentId
+                ) CL ON M.ID = CL.ContentId
+                """ + moviesWhere + """
+                ORDER BY M.uploadDate DESC, ISNULL(M.clickCount, 0) DESC
+                """;
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("upcoming", jdbcTemplate.queryForList(upcomingSql));
+        response.put("newSeries", jdbcTemplate.queryForList(newSeriesSql));
+        response.put("newMovies", jdbcTemplate.queryForList(newMoviesSql));
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/view-stats")
+    public ResponseEntity<List<Map<String, Object>>> getViewStats(
+            @RequestParam(value = "platform", defaultValue = "whodatidols") String platform) {
+
+        boolean isBldizi = "bldizi".equalsIgnoreCase(platform);
+        boolean isAll = "all".equalsIgnoreCase(platform);
 
         String moviesWhere = isAll ? "" : (isBldizi
-
                 ? "WHERE (M.MovieType IN ('BL', 'GL') OR M.isBl = 1 OR EXISTS (SELECT 1 FROM MovieCategories MC WHERE MC.MovieID = M.ID AND MC.CategoryID IN (52, 63))) "
-
                 : "WHERE (M.isBl = 0 OR M.isBl IS NULL) AND (M.MovieType IS NULL OR M.MovieType NOT IN ('BL', 'GL')) AND NOT EXISTS (SELECT 1 FROM MovieCategories MC WHERE MC.MovieID = M.ID AND MC.CategoryID IN (52, 63)) ");
 
-
         String seriesWhere = isAll ? "" : (isBldizi
-
                 ? "WHERE (S.SeriesType IN ('BL', 'GL') OR S.isBl = 1 OR EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S.ID AND SC.CategoryID IN (52, 63))) "
-
                 : "WHERE (S.isBl = 0 OR S.isBl IS NULL) AND (S.SeriesType IS NULL OR S.SeriesType NOT IN ('BL', 'GL')) AND NOT EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S.ID AND SC.CategoryID IN (52, 63)) ");
 
+        String upcomingWhere = isAll ? "" : (isBldizi
+                ? "WHERE (U.Genre IN ('BL', 'GL') OR U.isBl = 1 OR EXISTS (SELECT 1 FROM Series S2 WHERE S2.ID = U.ReferenceId AND (S2.SeriesType IN ('BL', 'GL') OR S2.isBl = 1 OR EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S2.ID AND SC.CategoryID IN (52, 63)))) OR EXISTS (SELECT 1 FROM Movie M2 WHERE M2.ID = U.ReferenceId AND (M2.MovieType IN ('BL', 'GL') OR M2.isBl = 1 OR EXISTS (SELECT 1 FROM MovieCategories MC WHERE MC.MovieID = M2.ID AND MC.CategoryID IN (52, 63))))) "
+                : "WHERE (U.Genre IS NULL OR U.Genre NOT IN ('BL', 'GL')) AND (U.isBl = 0 OR U.isBl IS NULL) AND NOT EXISTS (SELECT 1 FROM Series S2 WHERE S2.ID = U.ReferenceId AND (S2.SeriesType IN ('BL', 'GL') OR S2.isBl = 1 OR EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S2.ID AND SC.CategoryID IN (52, 63)))) AND NOT EXISTS (SELECT 1 FROM Movie M2 WHERE M2.ID = U.ReferenceId AND (M2.MovieType IN ('BL', 'GL') OR M2.isBl = 1 OR EXISTS (SELECT 1 FROM MovieCategories MC WHERE MC.MovieID = M2.ID AND MC.CategoryID IN (52, 63)))) ");
 
         String sql = """
-                
-                SELECT M.ID, M.Name, 'Movie' as Type, M.viewCount, ISNULL(V.WeeklyViews, 0) as weeklyViewCount
-                
+                SELECT M.ID, M.Name, 'Movie' as Type, M.viewCount, ISNULL(V.WeeklyViews, 0) as weeklyViewCount,
+                       ISNULL(M.clickCount, 0) as clickCount, ISNULL(CL.WeeklyClicks, 0) as weeklyClickCount
                 FROM Movie M
-                
                 LEFT JOIN (
-                
                     SELECT ContentId, COUNT(*) as WeeklyViews
-                
                     FROM [dbo].[ContentViewLog]
-                
                     WHERE [ViewedAt] >= DATEADD(day, -7, GETDATE())
-                
                     GROUP BY ContentId
-                
                 ) V ON M.ID = V.ContentId
-                
-                """ + moviesWhere + """
-                
-                UNION ALL
-                
-                SELECT S.ID, S.Name, 'SoapOpera' as Type, S.viewCount, ISNULL(V.WeeklyViews, 0) as weeklyViewCount
-                
-                FROM Series S
-                
                 LEFT JOIN (
-                
+                    SELECT ContentId, COUNT(*) as WeeklyClicks
+                    FROM [dbo].[ContentClickLog]
+                    WHERE ContentType = 'Movie' AND [ClickedAt] >= DATEADD(day, -7, GETDATE())
+                    GROUP BY ContentId
+                ) CL ON M.ID = CL.ContentId
+                """ + moviesWhere + """
+                UNION ALL
+                SELECT S.ID, S.Name, 'SoapOpera' as Type, S.viewCount, ISNULL(V.WeeklyViews, 0) as weeklyViewCount,
+                       ISNULL(S.clickCount, 0) as clickCount, ISNULL(CL.WeeklyClicks, 0) as weeklyClickCount
+                FROM Series S
+                LEFT JOIN (
                     SELECT SeriesId, COUNT(*) as WeeklyViews
-                
                     FROM (
-                
                         SELECT E.SeriesId
-                
                         FROM Episode E
-                
                         JOIN [dbo].[ContentViewLog] VL ON E.ID = VL.ContentId
-                
                         WHERE VL.ViewedAt >= DATEADD(day, -7, GETDATE())
-                
                         UNION ALL
-                
                         SELECT VL.ContentId as SeriesId
-                
                         FROM [dbo].[ContentViewLog] VL
-                
                         WHERE VL.ViewedAt >= DATEADD(day, -7, GETDATE())
-                
                           AND EXISTS (SELECT 1 FROM Series WHERE ID = VL.ContentId)
-                
                     ) Combined
-                
                     GROUP BY SeriesId
-                
                 ) V ON S.ID = V.SeriesId
-                
+                LEFT JOIN (
+                    SELECT ContentId, COUNT(*) as WeeklyClicks
+                    FROM [dbo].[ContentClickLog]
+                    WHERE ContentType = 'Series' AND [ClickedAt] >= DATEADD(day, -7, GETDATE())
+                    GROUP BY ContentId
+                ) CL ON S.ID = CL.ContentId
                 """ + seriesWhere + """
-                
-                ORDER BY weeklyViewCount DESC, viewCount DESC, Name
-                
+                UNION ALL
+                SELECT U.ID, U.Name, 'Upcoming' as Type, 0 as viewCount, 0 as weeklyViewCount,
+                       ISNULL(U.clickCount, 0) as clickCount, ISNULL(CL.WeeklyClicks, 0) as weeklyClickCount
+                FROM Upcoming U
+                LEFT JOIN (
+                    SELECT ContentId, COUNT(*) as WeeklyClicks
+                    FROM [dbo].[ContentClickLog]
+                    WHERE ContentType = 'Upcoming' AND [ClickedAt] >= DATEADD(day, -7, GETDATE())
+                    GROUP BY ContentId
+                ) CL ON U.ID = CL.ContentId
+                """ + upcomingWhere + """
+                ORDER BY weeklyViewCount DESC, weeklyClickCount DESC, viewCount DESC, clickCount DESC, Name
                 """;
 
         return ResponseEntity.ok(jdbcTemplate.queryForList(sql));
-
     }
 
-
     @Caching(evict = {
-
-
             @CacheEvict(value = "weeklyBestMovies", allEntries = true),
-
-
             @CacheEvict(value = "weeklyBestSeries", allEntries = true)
-
-
     })
-
-
     @PostMapping("/update-view-count")
-
-
     public ResponseEntity<String> updateViewCount(
-
-
             @RequestParam("id") UUID id,
-
-
             @RequestParam("type") String type,
-
-
             @RequestParam("count") int count) {
-
-
         try {
-
-
+            if ("Upcoming".equalsIgnoreCase(type)) {
+                jdbcTemplate.update("UPDATE Upcoming SET clickCount = ? WHERE ID = ?", count, id.toString());
+                return ResponseEntity.ok("Tıklanma sayısı güncellendi.");
+            }
             String tableName = "Movie".equalsIgnoreCase(type) ? "Movie" : "Series";
-
-
             jdbcTemplate.update("UPDATE " + tableName + " SET viewCount = ? WHERE ID = ?", count, id.toString());
-
-
             return ResponseEntity.ok("İzlenme sayısı güncellendi.");
-
-
         } catch (Exception e) {
-
-
             return ResponseEntity.status(500).body("Güncelleme hatası: " + e.getMessage());
-
-
         }
-
-
     }
 
 

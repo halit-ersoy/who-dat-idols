@@ -3272,16 +3272,26 @@ input[type='checkbox']:hover {
     transform: translateX(180px);
 }
 
+#view-management-section .filter-switch label,
+#view-management-section .filter-switch .filter-slider {
+    width: 98px;
+    white-space: nowrap;
+}
+
 #vsFilterAll:checked~.filter-slider {
     transform: translateX(0);
 }
 
 #vsFilterMovies:checked~.filter-slider {
-    transform: translateX(90px);
+    transform: translateX(98px);
 }
 
 #vsFilterSeries:checked~.filter-slider {
-    transform: translateX(180px);
+    transform: translateX(196px);
+}
+
+#vsFilterUpcoming:checked~.filter-slider {
+    transform: translateX(294px);
 }
 
 #commentFilterPending:checked~.filter-slider {
@@ -4488,6 +4498,54 @@ input[type='checkbox']:hover {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+}
+
+.click-stats-admin-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+    padding: 20px;
+}
+
+@media (max-width: 1200px) {
+    .click-stats-admin-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.click-stat-submeta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+    font-size: 0.76rem;
+    color: var(--text-dim);
+}
+
+.click-stat-slug {
+    background: rgba(255, 255, 255, 0.06);
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-family: monospace;
+    color: rgba(255, 255, 255, 0.75);
+    max-width: 170px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.click-stat-views-col {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.click-stat-subcount {
+    font-size: 0.72rem;
+    color: rgba(255, 255, 255, 0.55);
 }
 
 /* RESPONSIVE LAYOUT */

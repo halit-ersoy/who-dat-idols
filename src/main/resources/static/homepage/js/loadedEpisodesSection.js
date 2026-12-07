@@ -213,6 +213,9 @@ export function initLoadedEpisodesSection() {
                 card.onclick = () => {
                     const slug = episode.slug || slugify(episode.name) || episode.upcomingId || episode.ID;
                     const path = `/${slug}`;
+                    try {
+                        sessionStorage.setItem('wdiClickSource', JSON.stringify({ path, source: 'upcoming', ts: Date.now() }));
+                    } catch (_) {}
                     window.location.href = path;
                 };
 

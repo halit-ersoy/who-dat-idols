@@ -617,6 +617,85 @@ public class VideoController {
         }
     }
 
+    @PostMapping("/track-click")
+    public ResponseEntity<?> trackContentClick(
+            @RequestParam("id") String idOrSlug,
+            @RequestParam(value = "type", required = false) String type,
+            @RequestParam(value = "source", required = false) String source) {
+        try {
+            if (idOrSlug == null || idOrSlug.isBlank()) {
+                return ResponseEntity.ok().build();
+            }
+            String cleanId = idOrSlug.trim();
+            String cleanSource = (source != null && !source.isBlank()) ? source.trim() : null;
+            if (cleanSource != null && cleanSource.length() > 50) {
+                cleanSource = cleanSource.substring(0, 50);
+            }
+
+            UUID parsedUuid = null;
+            try {
+                parsedUuid = UUID.fromString(cleanId);
+            } catch (IllegalArgumentException ignored) {
+            }
+
+            String reqType = type != null ? type.trim() : "";
+
+            // 1. Upcoming
+            if (reqType.isEmpty() || "upcoming".equalsIgnoreCase(reqType)) {
+                try {
+                    List<Map<String, Object>> upcomings = jdbcTemplate.queryForList(
+                            "SELECT TOP 1 ID FROM Upcoming WHERE ID = TRY_CAST(? AS UNIQUEIDENTIFIER) OR Slug = ? OR Name = ? OR LOWER(REPLACE(REPLACE(Name, ' ', '-'), '''', '')) = ?",
+                            cleanId, cleanId, cleanId, cleanId);
+                    if (!upcomings.isEmpty()) {
+                        String uid = upcomings.get(0).get("ID").toString();
+                        jdbcTemplate.update("UPDATE Upcoming SET clickCount = ISNULL(clickCount, 0) + 1 WHERE ID = ?", uid);
+                        jdbcTemplate.update(
+                                "INSERT INTO [dbo].[ContentClickLog] (ContentId, ContentType, Source, Platform) VALUES (?, 'Upcoming', ?, 'whodatidols')",
+                                uid, cleanSource != null ? cleanSource : "upcoming");
+                        return ResponseEntity.ok().build();
+                    }
+                } catch (Exception ignored) {
+                }
+                if ("upcoming".equalsIgnoreCase(reqType)) {
+                    return ResponseEntity.ok().build();
+                }
+            }
+
+            // 2. Series
+            if (reqType.isEmpty() || "series".equalsIgnoreCase(reqType) || "soapopera".equalsIgnoreCase(reqType)) {
+                Series series = parsedUuid != null ? seriesRepository.findSeriesById(parsedUuid) : seriesRepository.findSeriesBySlug(cleanId);
+                if (series != null) {
+                    String sid = series.getId().toString();
+                    jdbcTemplate.update("UPDATE Series SET clickCount = ISNULL(clickCount, 0) + 1 WHERE ID = ?", sid);
+                    jdbcTemplate.update(
+                            "INSERT INTO [dbo].[ContentClickLog] (ContentId, ContentType, Source, Platform) VALUES (?, 'Series', ?, 'whodatidols')",
+                            sid, cleanSource != null ? cleanSource : "series_page");
+                    return ResponseEntity.ok().build();
+                }
+                if ("series".equalsIgnoreCase(reqType) || "soapopera".equalsIgnoreCase(reqType)) {
+                    return ResponseEntity.ok().build();
+                }
+            }
+
+            // 3. Movie
+            if (reqType.isEmpty() || "movie".equalsIgnoreCase(reqType)) {
+                Movie movie = parsedUuid != null ? movieRepository.findMovieById(parsedUuid) : movieRepository.findMovieBySlug(cleanId);
+                if (movie != null) {
+                    String mid = movie.getId().toString();
+                    jdbcTemplate.update("UPDATE Movie SET clickCount = ISNULL(clickCount, 0) + 1 WHERE ID = ?", mid);
+                    jdbcTemplate.update(
+                            "INSERT INTO [dbo].[ContentClickLog] (ContentId, ContentType, Source, Platform) VALUES (?, 'Movie', ?, 'whodatidols')",
+                            mid, cleanSource != null ? cleanSource : "watch_page");
+                    return ResponseEntity.ok().build();
+                }
+            }
+
+            return ResponseEntity.ok().build();
+        } catch (Exception e) {
+            return ResponseEntity.ok().build();
+        }
+    }
+
     @GetMapping("/similar")
     @Cacheable("similarContent")
     public ResponseEntity<List<Map<String, Object>>> getSimilarContent(@RequestParam("id") String idOrSlug) {
