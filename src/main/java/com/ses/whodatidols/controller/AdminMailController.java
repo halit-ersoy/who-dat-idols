@@ -5,9 +5,14 @@ import com.ses.whodatidols.viewmodel.MailAccountDto;
 import com.ses.whodatidols.viewmodel.MailDto;
 import com.ses.whodatidols.viewmodel.MailFolderDto;
 import com.ses.whodatidols.viewmodel.SendMailRequest;
+import jakarta.mail.MessagingException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.io.IOException;
 
 import java.util.HashMap;
 import java.util.List;
@@ -68,12 +73,25 @@ public class AdminMailController {
         try {
             MailDto detail = adminMailService.getMessageDetail(account, folder, uid, request);
             return ResponseEntity.ok(detail);
+        } catch (ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
             Map<String, Object> err = new HashMap<>();
             err.put("success", false);
             err.put("message", e.getMessage());
             return ResponseEntity.status(500).body(err);
         }
+    }
+
+    @GetMapping("/messages/{uid}/attachments/{id}")
+    public void downloadAttachment(
+            @PathVariable("uid") long uid,
+            @PathVariable("id") String id,
+            @RequestParam(value = "account", required = false) String account,
+            @RequestParam(value = "folder", defaultValue = "INBOX") String folder,
+            HttpServletRequest request,
+            HttpServletResponse response) throws MessagingException, IOException {
+        adminMailService.downloadAttachment(account, folder, uid, id, request, response);
     }
 
     /**

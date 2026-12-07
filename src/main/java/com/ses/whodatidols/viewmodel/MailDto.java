@@ -17,6 +17,8 @@ public class MailDto {
     private boolean isRead;
     private boolean hasAttachments;
     private List<String> attachmentNames;
+    private List<MailAttachmentDto> attachments;
+    private boolean hasRemoteImages;
     private String folder;
 
     public MailDto() {
@@ -124,6 +126,22 @@ public class MailDto {
 
     public void setAttachmentNames(List<String> attachmentNames) {
         this.attachmentNames = attachmentNames;
+    }
+
+    public List<MailAttachmentDto> getAttachments() {
+        return attachments;
+    }
+
+    public void setAttachments(List<MailAttachmentDto> attachments) {
+        this.attachments = attachments;
+    }
+
+    public boolean isHasRemoteImages() {
+        return hasRemoteImages;
+    }
+
+    public void setHasRemoteImages(boolean hasRemoteImages) {
+        this.hasRemoteImages = hasRemoteImages;
     }
 
     public String getFolder() {

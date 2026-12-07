@@ -8001,7 +8001,8 @@ document.addEventListener('DOMContentLoaded', function () {
     let currentMailTotalPages = 1;
     let currentActiveMail = null;
     let allCurrentMessages = [];
-    let mailIsLightMode = false;
+    let mailIsLightMode = true;
+    let mailShowRemoteImages = false;
     let mailFolderRequest = 0;
     let mailListRequest = 0;
     let mailDetailRequest = 0;
@@ -8146,7 +8147,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     container.innerHTML = `
                         <div style="padding: 30px; text-align: center; color: #ef4444;">
                             <i class="fas fa-triangle-exclamation" style="font-size: 1.4rem; margin-bottom: 8px;"></i>
-                            <div>${data.message || 'E-postalar yüklenemedi'}</div>
+                            <div>${escapeHtml(data?.message || 'E-postalar yüklenemedi')}</div>
                         </div>
                     `;
                     return;
@@ -8226,13 +8227,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (!detailContent) return;
         const request = ++mailDetailRequest;
+        const account = currentMailAccount;
         currentActiveMail = null;
+        mailShowRemoteImages = false;
+        document.getElementById('mailAttachments').hidden = true;
+        document.getElementById('mailRemoteImages').hidden = true;
+        subjectEl.textContent = 'E-posta yükleniyor…';
+        senderEl.textContent = recipientEl.textContent = dateEl.textContent = '–';
+        if (avatarEl) avatarEl.textContent = '–';
 
         if (emptyState) emptyState.style.display = 'none';
         detailContent.style.display = 'flex';
-        bodyEl.innerHTML = '<div style="padding: 30px; text-align: center; color: rgba(255,255,255,0.4);"><i class="fas fa-spinner fa-spin"></i> Yükleniyor...</div>';
+        bodyEl.textContent = '';
+        bodyEl.appendChild(mailPreviewStatus('İleti yükleniyor…'));
 
-        fetch(`/admin/mail/messages/${uid}?account=${encodeURIComponent(currentMailAccount)}&folder=${encodeURIComponent(folder)}`)
+        fetch(`/admin/mail/messages/${uid}?account=${encodeURIComponent(account)}&folder=${encodeURIComponent(folder)}`)
             .then(res => {
                 if (!res.ok) throw new Error('E-posta detayı yüklenemedi');
                 return res.json();
@@ -8253,49 +8262,83 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 if (avatarEl) avatarEl.textContent = firstChar;
 
-                // Sanitize edilmiş HTML gövde
-                bodyEl.innerHTML = mail.htmlContent || '<em>(İçerik yok)</em>';
-                if (!mailIsLightMode) {
-                    applySmartDarkModeContrast(bodyEl);
-                }
+                renderMailAttachments(mail.attachments || [], account, mail.folder || folder, uid);
+                renderMailPreview();
             })
             .catch(err => {
                 if (request !== mailDetailRequest) return;
                 console.error("Mail detay hatası:", err);
-                bodyEl.innerHTML = '<div style="color: #ef4444; padding: 20px;">E-posta detayı yüklenirken hata oluştu.</div>';
+                subjectEl.textContent = 'E-posta açılamadı';
+                bodyEl.replaceChildren(mailPreviewStatus('E-posta içeriği yüklenemedi.'));
             });
     };
 
-    function applySmartDarkModeContrast(container) {
-        if (!container) return;
-        const allElements = container.querySelectorAll('*');
-        allElements.forEach(el => {
-            // Kalın (bold) metinleri karanlık temada bembeyaz yap
-            if (el.tagName === 'B' || el.tagName === 'STRONG') {
-                el.style.setProperty('color', '#ffffff', 'important');
-            }
+    function mailPreviewStatus(text) {
+        const status = document.createElement('p');
+        status.className = 'mail-preview-status';
+        status.textContent = text;
+        status.setAttribute('role', 'status');
+        return status;
+    }
 
-            // Koyu inline renkleri açık renge dönüştür
-            const inlineColor = el.style.color;
-            if (inlineColor) {
-                const lower = inlineColor.toLowerCase().trim();
-                if (lower === 'black' || lower === '#000' || lower === '#000000' || 
-                    lower === 'rgb(0, 0, 0)' || lower === 'rgba(0, 0, 0, 1)' ||
-                    lower.startsWith('#1') || lower.startsWith('#2') || lower.startsWith('#3')) {
-                    el.style.setProperty('color', '#e2e8f0', 'important');
-                }
-            }
+    function renderMailAttachments(attachments, account, folder, uid) {
+        const section = document.getElementById('mailAttachments');
+        const list = document.getElementById('mailAttachmentList');
+        list.replaceChildren();
+        section.hidden = attachments.length === 0;
+        document.getElementById('mailAttachmentHeading').textContent = `Ekler (${attachments.length})`;
 
-            // Beyaz veya çok açık inline arka planları saydam yap
-            const inlineBg = el.style.backgroundColor;
-            if (inlineBg) {
-                const lowerBg = inlineBg.toLowerCase().trim();
-                if (lowerBg === 'white' || lowerBg === '#fff' || lowerBg === '#ffffff' || 
-                    lowerBg === 'rgb(255, 255, 255)' || lowerBg.startsWith('#f')) {
-                    el.style.backgroundColor = 'transparent';
-                }
+        const query = new URLSearchParams({account, folder});
+        for (const attachment of attachments) {
+            const item = document.createElement('li');
+            const link = document.createElement('a');
+            link.href = `/admin/mail/messages/${encodeURIComponent(uid)}/attachments/${encodeURIComponent(attachment.id)}?${query}`;
+            link.download = attachment.name;
+            const icon = document.createElement('i');
+            icon.setAttribute('aria-hidden', 'true');
+            icon.className = 'fas fa-download';
+            const name = document.createElement('span');
+            name.textContent = attachment.name;
+            link.append(icon, name);
+            if (attachment.size >= 0) {
+                const size = document.createElement('small');
+                const kib = attachment.size / 1024;
+                size.textContent = kib < 1024 ? `${Math.max(1, Math.round(kib))} KB` : `${(kib / 1024).toFixed(1)} MB`;
+                link.appendChild(size);
             }
-        });
+            item.appendChild(link);
+            list.appendChild(item);
+        }
+    }
+
+    function renderMailPreview() {
+        const body = document.getElementById('mailDetailHtmlBody');
+        const controls = document.getElementById('mailRemoteImages');
+        const button = document.getElementById('mailRemoteImagesButton');
+        controls.hidden = !currentActiveMail.hasRemoteImages;
+        button.textContent = mailShowRemoteImages ? 'Dış görselleri gizle' : 'Dış görselleri yükle';
+        button.setAttribute('aria-pressed', String(mailShowRemoteImages));
+
+        const frame = document.createElement('iframe');
+        frame.className = 'mail-preview-frame';
+        frame.title = 'E-posta içeriği';
+        frame.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
+        frame.referrerPolicy = 'no-referrer';
+
+        const colors = mailIsLightMode ? ['light', '#fff', '#172033', '#075d9d'] : ['dark', '#161c28', '#f1f5f9', '#7dd3fc'];
+        const imageSources = mailShowRemoteImages ? 'data: https:' : 'data:';
+        frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${imageSources}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+            <meta name="referrer" content="no-referrer">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <style>
+                :root { color-scheme: ${colors[0]}; background: ${colors[1]}; color: ${colors[2]}; }
+                body { margin: 0; padding: clamp(12px, 3vw, 24px); font: 15px/1.55 system-ui, sans-serif; overflow-wrap: anywhere; }
+                img { max-width: 100% !important; height: auto !important; }
+                a { color: ${colors[3]}; }
+                .message-text { white-space: pre-wrap; font: inherit; margin: 0; }
+            </style></head>${currentActiveMail.htmlContent || '<body><p>E-posta içeriği boş.</p></body>'}</html>`;
+        body.replaceChildren(frame);
     }
 
     function updateMailPaginationUI() {
@@ -8308,36 +8351,25 @@ document.addEventListener('DOMContentLoaded', function () {
         if (infoEl) infoEl.textContent = `Sayfa ${currentMailPage + 1} / ${currentMailTotalPages}`;
     }
 
-    window.toggleMailLightMode = function() {
+    window.toggleMailLightMode = function () {
         mailIsLightMode = !mailIsLightMode;
-        const wrapper = document.querySelector('.mail-body-wrapper');
-        const lightModeBtn = document.getElementById('mailToggleLightModeBtn');
-        if (wrapper) {
-            if (mailIsLightMode) {
-                wrapper.classList.add('light-mode');
-                if (lightModeBtn) lightModeBtn.innerHTML = '<i class="fas fa-moon"></i> <span>Karanlık Görünüm</span>';
-            } else {
-                wrapper.classList.remove('light-mode');
-                if (lightModeBtn) lightModeBtn.innerHTML = '<i class="fas fa-sun"></i> <span>Açık Görünüm</span>';
-            }
-        }
-        if (currentActiveMail) {
-            const bodyEl = document.getElementById('mailDetailHtmlBody');
-            if (bodyEl) {
-                bodyEl.innerHTML = currentActiveMail.htmlContent || '<em>(İçerik yok)</em>';
-                if (!mailIsLightMode) {
-                    applySmartDarkModeContrast(bodyEl);
-                }
-            }
-        }
+        const button = document.getElementById('mailToggleLightModeBtn');
+        button.innerHTML = mailIsLightMode
+            ? '<i class="fas fa-moon" aria-hidden="true"></i> <span>Karanlık Görünüm</span>'
+            : '<i class="fas fa-sun" aria-hidden="true"></i> <span>Açık Görünüm</span>';
+        if (currentActiveMail) renderMailPreview();
     };
 
     function bindMailboxEvents() {
-        // Outlook Tarzı Işık / Koyu Mod Butonu
         const lightModeBtn = document.getElementById('mailToggleLightModeBtn');
-        if (lightModeBtn && !lightModeBtn.dataset.bound) {
-            lightModeBtn.dataset.bound = 'true';
-            lightModeBtn.onclick = window.toggleMailLightMode;
+        if (lightModeBtn) lightModeBtn.onclick = window.toggleMailLightMode;
+        const remoteImagesButton = document.getElementById('mailRemoteImagesButton');
+        if (remoteImagesButton) {
+            remoteImagesButton.onclick = () => {
+                if (!currentActiveMail) return;
+                mailShowRemoteImages = !mailShowRemoteImages;
+                renderMailPreview();
+            };
         }
 
         // Yenile Butonu

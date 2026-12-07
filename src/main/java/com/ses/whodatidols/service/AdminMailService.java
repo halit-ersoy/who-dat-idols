@@ -1,19 +1,22 @@
 package com.ses.whodatidols.service;
 
 import com.ses.whodatidols.viewmodel.MailAccountDto;
+import com.ses.whodatidols.viewmodel.MailAttachmentDto;
 import com.ses.whodatidols.viewmodel.MailDto;
 import com.ses.whodatidols.viewmodel.MailFolderDto;
 import com.ses.whodatidols.viewmodel.SendMailRequest;
 import jakarta.mail.*;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
-import jakarta.mail.internet.MimeMultipart;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -21,9 +24,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.*;
-import java.util.regex.Pattern;
 
 @Service
 public class AdminMailService {
@@ -286,17 +289,7 @@ public class AdminMailService {
             folder = resolveFolder(store, folderName);
             folder.open(Folder.READ_WRITE);
 
-            Message msg = null;
-            if (folder instanceof UIDFolder uidFolder) {
-                msg = uidFolder.getMessageByUID(uid);
-            }
-            if (msg == null && uid <= Integer.MAX_VALUE) {
-                msg = folder.getMessage((int) uid);
-            }
-
-            if (msg == null) {
-                throw new IllegalArgumentException("E-posta bulunamadı (UID: " + uid + ")");
-            }
+            Message msg = findMessage(folder, uid);
 
             if (!msg.isSet(Flags.Flag.SEEN)) {
                 msg.setFlag(Flags.Flag.SEEN, true);
@@ -316,21 +309,20 @@ public class AdminMailService {
             dto.setRead(true);
             dto.setFolder(folder.getFullName());
 
-            BodyContent bodyContent = extractFullBody(msg);
-            if (bodyContent.html != null && !bodyContent.html.isBlank()) {
-                dto.setHtmlContent(sanitizeHtml(bodyContent.html));
-            } else if (bodyContent.plainText != null) {
-                dto.setHtmlContent("<div style='white-space: pre-wrap; font-family: sans-serif;'>" +
-                        escapeHtml(bodyContent.plainText) + "</div>");
-            } else {
-                dto.setHtmlContent("<em>(E-posta içeriği boş)</em>");
-            }
-            dto.setPlainTextContent(bodyContent.plainText);
-            dto.setHasAttachments(!bodyContent.attachmentNames.isEmpty());
-            dto.setAttachmentNames(bodyContent.attachmentNames);
+            MailMessageContent content = MailMessageContent.read(msg, true);
+            MailMessageContent.Preview preview = content.preview();
+            var attachments = content.attachments().stream().map(MailMessageContent.Attachment::metadata).toList();
+            dto.setHtmlContent(preview.html());
+            dto.setPlainTextContent(preview.plainText());
+            dto.setHasRemoteImages(preview.hasRemoteImages());
+            dto.setHasAttachments(!attachments.isEmpty());
+            dto.setAttachmentNames(attachments.stream().map(MailAttachmentDto::name).toList());
+            dto.setAttachments(attachments);
 
             return dto;
 
+        } catch (ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
             logger.error("[{}] E-posta detayı alınırken hata: {}", acc.id, e.getMessage());
             throw new RuntimeException("E-posta detayı alınamadı: " + e.getMessage(), e);
@@ -338,6 +330,43 @@ public class AdminMailService {
             closeFolderSilently(folder);
             closeStoreSilently(store);
         }
+    }
+
+    public void downloadAttachment(String accountKey, String folderName, long uid, String attachmentId,
+            HttpServletRequest request, HttpServletResponse response) throws MessagingException, IOException {
+        AccountInfo account = resolveAccount(accountKey, request);
+        Store store = null;
+        Folder folder = null;
+        try {
+            store = openStore(account);
+            folder = resolveFolder(store, folderName);
+            folder.open(Folder.READ_ONLY);
+            var attachment = MailMessageContent.read(findMessage(folder, uid), false).attachments().stream()
+                    .filter(candidate -> candidate.metadata().id().equals(attachmentId))
+                    .findFirst()
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "E-posta eki bulunamadı."));
+
+            try (var input = attachment.part().getInputStream()) {
+                response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
+                response.setHeader("Content-Disposition",
+                        ContentDisposition.attachment().filename(attachment.metadata().name(), StandardCharsets.UTF_8)
+                                .build().toString());
+                response.setHeader("Cache-Control", "private, no-store");
+                response.setHeader("X-Content-Type-Options", "nosniff");
+                input.transferTo(response.getOutputStream());
+            }
+        } finally {
+            closeFolderSilently(folder);
+            closeStoreSilently(store);
+        }
+    }
+
+    private Message findMessage(Folder folder, long uid) throws MessagingException {
+        Message message = uid > 0 ? getMessageByUid(folder, uid) : null;
+        if (message == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "E-posta bulunamadı.");
+        }
+        return message;
     }
 
     /**
@@ -609,110 +638,11 @@ public class AdminMailService {
 
     private String extractSnippet(Message msg) {
         try {
-            BodyContent bc = extractFullBody(msg);
-            String text = bc.plainText;
-            if (text == null && bc.html != null) {
-                text = stripHtmlTags(bc.html);
-            }
-            if (text != null) {
-                text = text.replaceAll("\\s+", " ").trim();
-                return text.length() > 120 ? text.substring(0, 117) + "..." : text;
-            }
-        } catch (Exception ignored) {}
-        return "";
-    }
-
-    private static class BodyContent {
-        String plainText;
-        String html;
-        List<String> attachmentNames = new ArrayList<>();
-    }
-
-    private BodyContent extractFullBody(Message msg) throws IOException, MessagingException {
-        BodyContent bc = new BodyContent();
-        extractPart(msg, bc);
-        return bc;
-    }
-
-    private void extractPart(Part part, BodyContent bc) throws IOException, MessagingException {
-        String disposition = part.getDisposition();
-
-        if (Part.ATTACHMENT.equalsIgnoreCase(disposition) || part.getFileName() != null) {
-            bc.attachmentNames.add(part.getFileName() != null ? part.getFileName() : "ek-dosya");
-            return;
+            String text = MailMessageContent.read(msg, true).plainText().replaceAll("\\s+", " ").trim();
+            return text.length() > 120 ? text.substring(0, 117) + "..." : text;
+        } catch (IOException | MessagingException ignored) {
+            return "";
         }
-
-        if (part.isMimeType("text/plain")) {
-            if (bc.plainText == null) {
-                bc.plainText = part.getContent().toString();
-            }
-        } else if (part.isMimeType("text/html")) {
-            if (bc.html == null) {
-                bc.html = part.getContent().toString();
-            }
-        } else if (part.isMimeType("multipart/*")) {
-            MimeMultipart mp = (MimeMultipart) part.getContent();
-            for (int i = 0; i < mp.getCount(); i++) {
-                extractPart(mp.getBodyPart(i), bc);
-            }
-        }
-    }
-
-    /**
-     * HTML etiketlerini regex ile ayıklar (Snippet ve düz metin görünümü için)
-     */
-    private String stripHtmlTags(String html) {
-        if (html == null) return "";
-        String cleaned = Pattern.compile("<script[^>]*>.*?</script>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL).matcher(html).replaceAll("");
-        cleaned = Pattern.compile("<style[^>]*>.*?</style>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL).matcher(cleaned).replaceAll("");
-        cleaned = cleaned.replaceAll("<[^>]+>", " ");
-        return cleaned.replace("&nbsp;", " ")
-                .replace("&amp;", "&")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&quot;", "\"")
-                .replace("&#39;", "'");
-    }
-
-    /**
-     * Güvenlik: Gelen e-postadaki HTML'i saf Java ile sanitize eder
-     */
-    private String sanitizeHtml(String rawHtml) {
-        if (rawHtml == null || rawHtml.isBlank()) return "";
-
-        String html = rawHtml;
-
-        Pattern dangerousTags = Pattern.compile(
-                "<(script|iframe|object|embed|applet|meta|link|base|form)[^>]*>.*?</\\1>",
-                Pattern.CASE_INSENSITIVE | Pattern.DOTALL
-        );
-        html = dangerousTags.matcher(html).replaceAll("");
-
-        Pattern singleDangerous = Pattern.compile(
-                "</?(script|iframe|object|embed|applet|meta|link|base|form)[^>]*>",
-                Pattern.CASE_INSENSITIVE
-        );
-        html = singleDangerous.matcher(html).replaceAll("");
-
-        Pattern onEvents = Pattern.compile("\\s+on[a-zA-Z]+\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)", Pattern.CASE_INSENSITIVE);
-        html = onEvents.matcher(html).replaceAll("");
-
-        Pattern jsProtocols = Pattern.compile("(href|src)\\s*=\\s*([\"']?)(javascript|vbscript|data:text/html):", Pattern.CASE_INSENSITIVE);
-        html = jsProtocols.matcher(html).replaceAll("$1=$2unsafe-blocked:");
-
-        Pattern linkPattern = Pattern.compile("<a\\s+(?![^>]*target=)([^>]+)>", Pattern.CASE_INSENSITIVE);
-        html = linkPattern.matcher(html).replaceAll("<a target=\"_blank\" rel=\"noopener noreferrer\" $1>");
-
-        return html;
-    }
-
-    private String escapeHtml(String text) {
-        if (text == null) return "";
-        return text.replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-                .replace("\"", "&quot;")
-                .replace("'", "&#x27;");
     }
 
     private void closeFolderSilently(Folder folder) {

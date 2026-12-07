@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="stylesheet" href="/elements/variables.css">
-    <link rel="stylesheet" href="/panel/css/panel.css?v=15">
+    <link rel="stylesheet" href="/panel/css/panel.css?v=16">
     <script src="/homepage/js/devtools-protection.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
@@ -3060,8 +3060,8 @@
                                     <button type="button" class="mail-btn mail-btn-delete" id="mailDeleteBtn" title="Sil / Çöpe Taşı">
                                         <i class="fas fa-trash-can"></i> Sil
                                     </button>
-                                    <button type="button" class="mail-btn mail-btn-theme" id="mailToggleLightModeBtn" onclick="window.toggleMailLightMode()" title="Işık Modu (Outlook Tarzı Beyaz Kart / Koyu Mod)" style="margin-left: auto;">
-                                        <i class="fas fa-sun"></i> <span>Açık Görünüm</span>
+                                    <button type="button" class="mail-btn mail-btn-theme" id="mailToggleLightModeBtn" style="margin-left: auto;">
+                                        <i class="fas fa-moon"></i> <span>Karanlık Görünüm</span>
                                     </button>
                                 </div>
                                 <h2 class="mail-detail-subject" id="mailDetailSubject">E-posta Konusu</h2>
@@ -3076,11 +3076,17 @@
                                 </div>
                             </div>
 
-                            <div class="mail-body-wrapper">
-                                <div class="mail-body-html" id="mailDetailHtmlBody">
-                                    <!-- Güvenli Sanitize edilmiş HTML -->
-                                </div>
+                            <section class="mail-attachments" id="mailAttachments" hidden aria-labelledby="mailAttachmentHeading">
+                                <h3 id="mailAttachmentHeading">Ekler</h3>
+                                <ul id="mailAttachmentList"></ul>
+                            </section>
+                            <div class="mail-image-controls" id="mailRemoteImages" hidden>
+                                <button type="button" class="mail-btn" id="mailRemoteImagesButton">
+                                    Dış görselleri yükle
+                                </button>
+                                <span>Bu görseller gönderenin sunucusundan yüklenir.</span>
                             </div>
+                            <div class="mail-body-wrapper" id="mailDetailHtmlBody"></div>
                         </div>
                     </div>
                 </div>
@@ -3428,7 +3434,7 @@
         </div>
     </div>
 
-    <script src="/panel/js/panel.js?v=15"></script>
+    <script src="/panel/js/panel.js?v=16"></script>
 </body>
 
 </html>
