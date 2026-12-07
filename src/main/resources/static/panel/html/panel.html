@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="stylesheet" href="/elements/variables.css">
-    <link rel="stylesheet" href="/panel/css/panel.css?v=14">
+    <link rel="stylesheet" href="/panel/css/panel.css?v=15">
     <script src="/homepage/js/devtools-protection.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
@@ -2993,18 +2993,10 @@
                         </div>
 
                         <div class="mail-sidebar-footer">
-                            <div class="mail-account-card" id="mailAccountCard" onclick="window.toggleMailAccount()" title="Hesap değiştirmek için tıklayın">
-                                <div class="mail-account-avatar" id="mailAccountAvatar">
-                                    <i class="fas fa-shield-halved"></i>
-                                </div>
-                                <div class="mail-account-info">
-                                    <span class="mail-account-title" id="mailAccountTitle">Who Dat Idols</span>
-                                    <span class="mail-account-email" id="mailAccountDisplay">destek@whodatidols.com</span>
-                                </div>
-                                <button type="button" class="mail-switch-account-btn" id="mailSwitchAccountBtn" title="Hesap Değiştir" onclick="event.stopPropagation(); window.toggleMailAccount();">
-                                    <i class="fas fa-repeat"></i>
-                                </button>
-                            </div>
+                            <label class="mail-account-label" for="mailAccountSelect">Posta kutusu</label>
+                            <select class="mail-account-select" id="mailAccountSelect" disabled>
+                                <option>Posta kutuları yükleniyor...</option>
+                            </select>
                         </div>
                     </div>
 
@@ -3078,7 +3070,7 @@
                                     <div class="mail-meta-avatar" id="mailSenderAvatar">W</div>
                                     <div class="mail-meta-info">
                                         <div class="mail-meta-sender" id="mailDetailSender">Gönderici Adı &lt;mail@example.com&gt;</div>
-                                        <div class="mail-meta-recipient">Kime: <span id="mailDetailRecipient">destek@whodatidols.com</span></div>
+                                        <div class="mail-meta-recipient">Kime: <span id="mailDetailRecipient">-</span></div>
                                     </div>
                                     <div class="mail-meta-date" id="mailDetailDate">01.11.2026 12:00</div>
                                 </div>
@@ -3212,8 +3204,6 @@
                     <div class="compose-field-row">
                         <label for="composeFromAccount">Kimden:</label>
                         <select id="composeFromAccount" class="compose-account-select" style="background: none; border: none; color: #00f0ff; font-size: 0.88rem; outline: none; width: 100%;">
-                            <option value="whodatidols">Who Dat Idols &lt;destek@whodatidols.com&gt;</option>
-                            <option value="bldizi">BL Dizi &lt;info@bldizi.com&gt;</option>
                         </select>
                     </div>
                     <div class="compose-field-row">
@@ -3438,7 +3428,7 @@
         </div>
     </div>
 
-    <script src="/panel/js/panel.js?v=14"></script>
+    <script src="/panel/js/panel.js?v=15"></script>
 </body>
 
 </html>

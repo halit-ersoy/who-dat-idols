@@ -8002,113 +8002,77 @@ document.addEventListener('DOMContentLoaded', function () {
     let currentActiveMail = null;
     let allCurrentMessages = [];
     let mailIsLightMode = false;
-    let availableMailAccounts = [];
+    let mailFolderRequest = 0;
+    let mailListRequest = 0;
+    let mailDetailRequest = 0;
 
     window.initMailbox = function () {
-        window.loadMailAccounts();
-        window.loadMailFolders();
-        window.loadMailMessages(currentMailFolder, 0);
+        const accountSelect = document.getElementById('mailAccountSelect');
+        const composeSelect = document.getElementById('composeFromAccount');
+        const composeButton = document.getElementById('openComposeMailModalBtn');
+        if (!accountSelect || !composeSelect || !composeButton) return;
+
         bindMailboxEvents();
-    };
+        accountSelect.onchange = () => {
+            currentMailAccount = accountSelect.value;
+            currentMailPage = 0;
+            currentMailFolder = 'INBOX';
+            allCurrentMessages = [];
 
-    window.loadMailAccounts = function () {
-        fetch('/admin/mail/accounts?account=' + encodeURIComponent(currentMailAccount))
-            .then(res => res.json())
-            .then(accounts => {
-                if (!accounts || !Array.isArray(accounts)) return;
-                availableMailAccounts = accounts;
-                const composeSelectEl = document.getElementById('composeFromAccount');
-                if (composeSelectEl) {
-                    composeSelectEl.innerHTML = '';
-                    accounts.forEach(acc => {
-                        const opt = document.createElement('option');
-                        opt.value = acc.id;
-                        opt.textContent = `${acc.displayName} <${acc.email}>`;
-                        if (acc.id === currentMailAccount) opt.selected = true;
-                        composeSelectEl.appendChild(opt);
-                    });
-                }
-                const active = accounts.find(a => a.id === currentMailAccount) || accounts[0];
-                if (active) {
-                    const titleEl = document.getElementById('mailAccountTitle');
-                    const displayEl = document.getElementById('mailAccountDisplay');
-                    const cardEl = document.getElementById('mailAccountCard');
-                    const avatarEl = document.getElementById('mailAccountAvatar');
-                    if (titleEl) titleEl.textContent = active.displayName;
-                    if (displayEl) displayEl.textContent = active.email;
-                    if (cardEl) {
-                        cardEl.classList.toggle('bldizi-active', active.id === 'bldizi');
+            const heading = document.getElementById('currentFolderName');
+            if (heading) heading.innerHTML = '<i class="fas fa-inbox"></i> Gelen Kutusu';
+            const folderList = document.getElementById('mailFolderList');
+            if (folderList) folderList.replaceChildren();
+            const search = document.getElementById('mailSearchInput');
+            if (search) search.value = '';
+            window.loadMailFolders();
+            window.loadMailMessages(currentMailFolder, 0);
+        };
+
+        if (accountSelect.disabled) {
+            composeButton.disabled = true;
+            fetch('/admin/mail/accounts?account=' + encodeURIComponent(currentMailAccount))
+                .then(res => {
+                    if (!res.ok) throw new Error('Posta kutuları yüklenemedi');
+                    return res.json();
+                })
+                .then(accounts => {
+                    if (!Array.isArray(accounts) || !accounts.length) {
+                        throw new Error('Posta kutusu bulunamadı');
                     }
-                    if (avatarEl) {
-                        avatarEl.innerHTML = (active.id === 'bldizi')
-                            ? '<i class="fas fa-play"></i>'
-                            : '<i class="fas fa-shield-halved"></i>';
+
+                    accountSelect.replaceChildren();
+                    composeSelect.replaceChildren();
+                    for (const account of accounts) {
+                        accountSelect.add(new Option(account.email, account.id));
+                        composeSelect.add(new Option(account.displayName + ' <' + account.email + '>', account.id));
                     }
-                }
-            })
-            .catch(err => console.error("Mail hesapları yüklenemedi:", err));
-    };
 
-    window.toggleMailAccount = function () {
-        const btn = document.getElementById('mailSwitchAccountBtn');
-        if (btn) {
-            const icon = btn.querySelector('i');
-            if (icon) {
-                icon.classList.add('fa-spin');
-                setTimeout(() => icon.classList.remove('fa-spin'), 650);
-            }
-        }
-
-        let nextAccount = 'whodatidols';
-        if (currentMailAccount === 'whodatidols') {
-            nextAccount = 'bldizi';
-        } else if (availableMailAccounts && availableMailAccounts.length > 1) {
-            const currentIndex = availableMailAccounts.findIndex(a => a.id === currentMailAccount);
-            const nextIndex = (currentIndex + 1) % availableMailAccounts.length;
-            nextAccount = availableMailAccounts[nextIndex].id;
-        }
-        window.switchMailAccount(nextAccount);
-    };
-
-    window.switchMailAccount = function (accId) {
-        currentMailAccount = accId;
-        currentMailPage = 0;
-        currentMailFolder = 'INBOX';
-
-        const titleEl = document.getElementById('mailAccountTitle');
-        const displayEl = document.getElementById('mailAccountDisplay');
-        const cardEl = document.getElementById('mailAccountCard');
-        const avatarEl = document.getElementById('mailAccountAvatar');
-        if (accId === 'bldizi') {
-            if (titleEl) titleEl.textContent = 'BL Dizi';
-            if (displayEl) displayEl.textContent = 'info@bldizi.com';
-            if (cardEl) cardEl.classList.add('bldizi-active');
-            if (avatarEl) avatarEl.innerHTML = '<i class="fas fa-play"></i>';
+                    const active = accounts.find(account => account.id === currentMailAccount) || accounts[0];
+                    accountSelect.value = active.id;
+                    accountSelect.disabled = false;
+                    composeButton.disabled = false;
+                    accountSelect.onchange();
+                })
+                .catch(error => {
+                    console.error(error);
+                    accountSelect.replaceChildren(new Option('Posta kutuları yüklenemedi'));
+                });
         } else {
-            if (titleEl) titleEl.textContent = 'Who Dat Idols';
-            if (displayEl) displayEl.textContent = 'destek@whodatidols.com';
-            if (cardEl) cardEl.classList.remove('bldizi-active');
-            if (avatarEl) avatarEl.innerHTML = '<i class="fas fa-shield-halved"></i>';
+            window.loadMailFolders();
+            window.loadMailMessages(currentMailFolder, currentMailPage);
         }
-
-        const composeSelectEl = document.getElementById('composeFromAccount');
-        if (composeSelectEl) composeSelectEl.value = accId;
-
-        const heading = document.getElementById('currentFolderName');
-        if (heading) heading.innerHTML = '<i class="fas fa-inbox"></i> Gelen Kutusu';
-        window.loadMailAccounts();
-        window.loadMailFolders();
-        window.loadMailMessages('INBOX', 0);
     };
 
     window.loadMailFolders = function () {
         const folderListEl = document.getElementById('mailFolderList');
         if (!folderListEl) return;
+        const request = ++mailFolderRequest;
 
         fetch('/admin/mail/folders?account=' + encodeURIComponent(currentMailAccount))
             .then(res => res.json())
             .then(folders => {
-                if (!folders || !Array.isArray(folders)) return;
+                if (request !== mailFolderRequest || !Array.isArray(folders)) return;
                 folderListEl.innerHTML = '';
                 let totalUnread = 0;
 
@@ -8160,6 +8124,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const emptyState = document.getElementById('mailEmptyState');
         const detailContent = document.getElementById('mailDetailContent');
         if (!container) return;
+        const request = ++mailListRequest;
+        mailDetailRequest++;
 
         container.innerHTML = `
             <div style="padding: 40px; text-align: center; color: rgba(255,255,255,0.4);">
@@ -8175,6 +8141,7 @@ document.addEventListener('DOMContentLoaded', function () {
         fetch(`/admin/mail/messages?account=${encodeURIComponent(currentMailAccount)}&folder=${encodeURIComponent(folder)}&page=${page}&size=20`)
             .then(res => res.json())
             .then(data => {
+                if (request !== mailListRequest) return;
                 if (!data || !data.success) {
                     container.innerHTML = `
                         <div style="padding: 30px; text-align: center; color: #ef4444;">
@@ -8197,6 +8164,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 window.renderMailMessages(allCurrentMessages);
             })
             .catch(err => {
+                if (request !== mailListRequest) return;
                 console.error("Mesajlar yüklenemedi:", err);
                 container.innerHTML = `
                     <div style="padding: 30px; text-align: center; color: #ef4444;">
@@ -8257,14 +8225,20 @@ document.addEventListener('DOMContentLoaded', function () {
         const avatarEl = document.getElementById('mailSenderAvatar');
 
         if (!detailContent) return;
+        const request = ++mailDetailRequest;
+        currentActiveMail = null;
 
         if (emptyState) emptyState.style.display = 'none';
         detailContent.style.display = 'flex';
         bodyEl.innerHTML = '<div style="padding: 30px; text-align: center; color: rgba(255,255,255,0.4);"><i class="fas fa-spinner fa-spin"></i> Yükleniyor...</div>';
 
         fetch(`/admin/mail/messages/${uid}?account=${encodeURIComponent(currentMailAccount)}&folder=${encodeURIComponent(folder)}`)
-            .then(res => res.json())
+            .then(res => {
+                if (!res.ok) throw new Error('E-posta detayı yüklenemedi');
+                return res.json();
+            })
             .then(mail => {
+                if (request !== mailDetailRequest) return;
                 currentActiveMail = mail;
                 subjectEl.textContent = mail.subject || '(Konusuz)';
                 senderEl.textContent = mail.from || '-';
@@ -8286,6 +8260,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             })
             .catch(err => {
+                if (request !== mailDetailRequest) return;
                 console.error("Mail detay hatası:", err);
                 bodyEl.innerHTML = '<div style="color: #ef4444; padding: 20px;">E-posta detayı yüklenirken hata oluştu.</div>';
             });
@@ -8533,8 +8508,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     window.openComposeMailModal = function (to = '', subject = '', body = '') {
         const modal = document.getElementById('composeMailModal');
-        if (!modal) return;
+        const fromSelect = document.getElementById('composeFromAccount');
+        if (!modal || !fromSelect || !fromSelect.options.length) return;
 
+        fromSelect.value = currentMailAccount;
         document.getElementById('composeTo').value = to;
         document.getElementById('composeSubject').value = subject;
         document.getElementById('composeBody').value = body;
@@ -8557,8 +8534,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const bcc = document.getElementById('composeBcc').value.trim();
         const subject = document.getElementById('composeSubject').value.trim();
         const body = document.getElementById('composeBody').value.trim();
+        const fromAccount = document.getElementById('composeFromAccount').value;
 
-        if (!to || !subject || !body) {
+        if (!fromAccount || !to || !subject || !body) {
             alert("Lütfen kime, konu ve mesaj alanlarını doldurunuz.");
             return;
         }
@@ -8570,14 +8548,14 @@ document.addEventListener('DOMContentLoaded', function () {
         fetch('/admin/mail/send', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ to, cc, bcc, subject, body, isHtml: true, account: (document.getElementById('composeFromAccount') ? document.getElementById('composeFromAccount').value : currentMailAccount) })
+            body: JSON.stringify({ to, cc, bcc, subject, body, isHtml: true, account: fromAccount })
         })
             .then(res => res.json())
             .then(data => {
                 if (data.success) {
                     alert("E-posta başarıyla gönderildi!");
                     window.closeComposeMailModal();
-                    if (currentMailFolder.toLowerCase().includes('sent')) {
+                    if (currentMailAccount === fromAccount && currentMailFolder.toLowerCase().includes('sent')) {
                         window.loadMailMessages(currentMailFolder, 0);
                     }
                 } else {

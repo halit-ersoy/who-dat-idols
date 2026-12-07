@@ -6081,100 +6081,33 @@ input[type='checkbox']:hover {
     border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-/* --- MAIL ACCOUNT CARD & SWITCHER --- */
-.mail-account-card {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 12px;
-    background: rgba(255, 255, 255, 0.04);
-    border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    cursor: pointer;
-    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-    user-select: none;
-    position: relative;
-}
-
-.mail-account-card:hover {
-    background: rgba(0, 240, 255, 0.07);
-    border-color: rgba(0, 240, 255, 0.35);
-    box-shadow: 0 4px 16px rgba(0, 240, 255, 0.12);
-}
-
-.mail-account-avatar {
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-    background: rgba(16, 185, 129, 0.15);
-    color: #10b981;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.95rem;
-    flex-shrink: 0;
-    transition: all 0.25s ease;
-}
-
-.mail-account-card.bldizi-active .mail-account-avatar {
-    background: rgba(0, 240, 255, 0.15);
-    color: #00f0ff;
-}
-
-.mail-account-info {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    flex: 1;
-    min-width: 0;
-}
-
-.mail-account-title {
-    font-size: 0.72rem;
-    color: rgba(255, 255, 255, 0.5);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-}
-
-.mail-account-email {
-    font-size: 0.78rem;
-    color: #fff;
+/* Mailbox selector */
+.mail-account-label {
+    display: block;
+    margin-bottom: 6px;
+    color: #cbd5e1;
+    font-size: 0.75rem;
     font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
-.mail-switch-account-btn {
-    width: 30px;
-    height: 30px;
+.mail-account-select {
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 8px;
+    color-scheme: dark;
+    color: #f1f5f9;
+    background: #172032;
+    border: 1px solid #475569;
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    color: rgba(255, 255, 255, 0.75);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.82rem;
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: all 0.25s ease;
-    padding: 0;
+    font: inherit;
+    font-size: 0.76rem;
 }
 
-.mail-account-card:hover .mail-switch-account-btn,
-.mail-switch-account-btn:hover {
-    background: #00f0ff;
-    color: #0b0f19;
-    border-color: #00f0ff;
-    box-shadow: 0 0 12px rgba(0, 240, 255, 0.45);
-    transform: rotate(180deg);
+.mail-account-select:focus-visible {
+    outline: 2px solid #00f0ff;
+    outline-offset: 2px;
 }
 
-.mail-switch-account-btn:active {
-    transform: scale(0.92) rotate(180deg);
-}
 /* 2. ORTA PANEL: MESAJ LİSTESİ */
 .mail-list-panel {
     background: rgba(18, 20, 29, 0.7);

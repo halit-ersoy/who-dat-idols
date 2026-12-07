@@ -12,10 +12,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.http.HttpStatus;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.text.SimpleDateFormat;
@@ -27,11 +30,21 @@ public class AdminMailService {
 
     private static final Logger logger = LoggerFactory.getLogger(AdminMailService.class);
 
-    @Value("${mail.admin.support-password:}")
-    private String supportMailPassword;
+    private static final String MAIL_HOST = "mail.whodatidols.com";
+    private static final List<AccountInfo> ACCOUNTS = List.of(
+            new AccountInfo("whodatidols", "destek@whodatidols.com", "Who Dat Idols - Destek", "MAIL_DESTEK_PASSWORD"),
+            new AccountInfo("whodatidols-hesap", "hesap@whodatidols.com", "Who Dat Idols - Hesap", "MAIL_HESAP_PASSWORD"),
+            new AccountInfo("whodatidols-telif", "telif@whodatidols.com", "Who Dat Idols - Telif", "MAIL_TELIF_PASSWORD"),
+            new AccountInfo("bldizi", "destek@bldizi.com", "BL Dizi - Destek", "BLDIZI_DESTEK_PASSWORD"),
+            new AccountInfo("bldizi-hesap", "hesap@bldizi.com", "BL Dizi - Hesap", "BLDIZI_HESAP_PASSWORD"),
+            new AccountInfo("bldizi-telif", "telif@bldizi.com", "BL Dizi - Telif", "BLDIZI_TELIF_PASSWORD")
+    );
 
-    @Value("${mail.admin.bldizi-password:}")
-    private String bldiziMailPassword;
+    private final Environment environment;
+
+    public AdminMailService(Environment environment) {
+        this.environment = environment;
+    }
 
     @Value("${mail.imap.port:993}")
     private int imapPort;
@@ -45,81 +58,39 @@ public class AdminMailService {
     @Value("${mail.imap.timeout:12000}")
     private int readTimeout;
 
-    public static class AccountInfo {
-        public final String id;
-        public final String email;
-        public final String displayName;
-        public final String imapHost;
-        public final String smtpHost;
-
-        public AccountInfo(String id, String email, String displayName, String imapHost, String smtpHost) {
-            this.id = id;
-            this.email = email;
-            this.displayName = displayName;
-            this.imapHost = imapHost;
-            this.smtpHost = smtpHost;
-        }
-    }
-
-    private final AccountInfo ACC_WHODATIDOLS = new AccountInfo(
-            "whodatidols",
-            "destek@whodatidols.com",
-            "Who Dat Idols",
-            "mail.whodatidols.com",
-            "mail.whodatidols.com"
-    );
-
-    private final AccountInfo ACC_BLDIZI = new AccountInfo(
-            "bldizi",
-            "info@bldizi.com",
-            "BL Dizi",
-            "mail.whodatidols.com",
-            "mail.whodatidols.com"
-    );
+    private record AccountInfo(String id, String email, String displayName, String passwordVariable) {}
 
     private String passwordFor(AccountInfo account) {
-        return account == ACC_BLDIZI ? bldiziMailPassword : supportMailPassword;
+        String password = environment.getProperty(account.passwordVariable);
+        if (password == null || password.isBlank()) {
+            throw new IllegalStateException("Seçilen posta kutusunun parolası yapılandırılmamış.");
+        }
+        return password;
     }
 
-    /**
-     * İstek yapılan domain veya seçilen hesaba göre doğru hesap konfigürasyonunu çözümler
-     */
-    public AccountInfo resolveAccount(String accountKey, HttpServletRequest request) {
-        if (accountKey != null && !accountKey.isBlank()) {
-            if ("bldizi".equalsIgnoreCase(accountKey.trim()) || accountKey.toLowerCase().contains("bldizi")) {
-                return ACC_BLDIZI;
-            }
-            return ACC_WHODATIDOLS;
-        }
-
-        // Domain üzerinden otomatik algılama
-        if (request != null) {
-            String serverName = request.getServerName();
-            if (serverName != null && serverName.toLowerCase(Locale.ROOT).contains("bldizi")) {
-                return ACC_BLDIZI;
-            }
-        }
-
-        return ACC_WHODATIDOLS;
+    private AccountInfo resolveAccount(String accountKey, HttpServletRequest request) {
+        String serverName = request == null ? "" : request.getServerName();
+        String defaultId = serverName != null && serverName.toLowerCase(Locale.ROOT).contains("bldizi")
+                ? "bldizi" : "whodatidols";
+        String key = accountKey == null || accountKey.isBlank() ? defaultId : accountKey.trim();
+        return ACCOUNTS.stream()
+                .filter(account -> account.id.equalsIgnoreCase(key))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Geçersiz posta kutusu."));
     }
 
-    /**
-     * Kullanılabilir hesapları ve aktif olanı döner
-     */
     public List<MailAccountDto> getAccounts(String currentAccount, HttpServletRequest request) {
         AccountInfo active = resolveAccount(currentAccount, request);
-        List<MailAccountDto> list = new ArrayList<>();
-        list.add(new MailAccountDto(ACC_WHODATIDOLS.id, ACC_WHODATIDOLS.email, ACC_WHODATIDOLS.displayName,
-                ACC_WHODATIDOLS.imapHost, ACC_WHODATIDOLS.smtpHost, ACC_WHODATIDOLS.id.equals(active.id)));
-        list.add(new MailAccountDto(ACC_BLDIZI.id, ACC_BLDIZI.email, ACC_BLDIZI.displayName,
-                ACC_BLDIZI.imapHost, ACC_BLDIZI.smtpHost, ACC_BLDIZI.id.equals(active.id)));
-        return list;
+        return ACCOUNTS.stream()
+                .map(account -> new MailAccountDto(account.id, account.email, account.displayName,
+                        MAIL_HOST, MAIL_HOST, account.equals(active)))
+                .toList();
     }
 
-    private Properties createImapProperties(AccountInfo acc) {
+    private Properties createImapProperties() {
         Properties props = new Properties();
         props.put("mail.store.protocol", "imaps");
-        props.put("mail.imaps.host", acc.imapHost);
+        props.put("mail.imaps.host", MAIL_HOST);
         props.put("mail.imaps.port", String.valueOf(imapPort));
         props.put("mail.imaps.ssl.enable", String.valueOf(imapSsl));
         props.put("mail.imaps.ssl.trust", "*");
@@ -131,12 +102,9 @@ public class AdminMailService {
 
     private Store openStore(AccountInfo acc) throws MessagingException {
         String mailPassword = passwordFor(acc);
-        if (mailPassword == null || mailPassword.isBlank()) {
-            throw new IllegalStateException("E-posta şifresi (MAIL_PASSWORD) ayarlanmamış.");
-        }
-        Session session = Session.getInstance(createImapProperties(acc), null);
+        Session session = Session.getInstance(createImapProperties(), null);
         Store store = session.getStore("imaps");
-        store.connect(acc.imapHost, imapPort, acc.email, mailPassword);
+        store.connect(MAIL_HOST, imapPort, acc.email, mailPassword);
         return store;
     }
 
@@ -424,7 +392,7 @@ public class AdminMailService {
 
     private JavaMailSender createMailSenderForAccount(AccountInfo acc) {
         JavaMailSenderImpl sender = new JavaMailSenderImpl();
-        sender.setHost(acc.smtpHost);
+        sender.setHost(MAIL_HOST);
         sender.setPort(587);
         sender.setUsername(acc.email);
         sender.setPassword(passwordFor(acc));
