@@ -17,6 +17,7 @@ import org.springframework.core.io.support.ResourceRegion;
 import org.springframework.http.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.context.request.WebRequest;
 import org.springframework.cache.annotation.CacheEvict;
 
 import java.io.IOException;
@@ -335,7 +336,7 @@ public class MediaController {
     // --- 3. DİNAMİK RESİM (Thumbnail/Poster) SUNUCUSU ---
     @SuppressWarnings("null")
     @GetMapping("/image/{id}")
-    public ResponseEntity<Resource> getImage(@PathVariable(name = "id") UUID id) {
+    public ResponseEntity<Resource> getImage(@PathVariable(name = "id") UUID id, WebRequest request) {
         logger.debug("Requesting image for id={}", id);
 
         try {
@@ -413,11 +414,18 @@ public class MediaController {
             }
 
             long lastModified = Files.getLastModifiedTime(imagePath).toMillis();
+            CacheControl cacheControl = CacheControl.maxAge(1, TimeUnit.DAYS).cachePublic();
+            if (request.checkNotModified(lastModified)) {
+                return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
+                        .cacheControl(cacheControl)
+                        .lastModified(lastModified)
+                        .build();
+            }
 
             return ResponseEntity.ok()
                     .contentType(mediaType)
                     .lastModified(lastModified)
-                    .cacheControl(CacheControl.noCache().mustRevalidate())
+                    .cacheControl(cacheControl)
                     .body(new UrlResource(imagePath.toUri()));
 
         } catch (IOException e) {

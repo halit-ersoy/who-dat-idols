@@ -82,6 +82,7 @@ import com.ses.whodatidols.service.TrafficStatsService;
 
 
 import com.ses.whodatidols.service.AdService;
+import com.ses.whodatidols.util.ImageUtils;
 
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -2380,29 +2381,13 @@ public class AdminController {
 
 
                 } else {
-
-
                     String ext = ".jpg";
-
-
                     String originalName = file.getOriginalFilename();
-
-
                     if (originalName != null && originalName.lastIndexOf(".") > 0) {
-
-
                         ext = originalName.substring(originalName.lastIndexOf(".")).toLowerCase();
-
-
                     }
-
-
                     Path filePath = uploadPath.resolve(heroId.toString() + ext);
-
-
                     Files.copy(file.getInputStream(), filePath, StandardCopyOption.REPLACE_EXISTING);
-
-
                 }
 
 
@@ -2755,97 +2740,54 @@ public class AdminController {
 
 
     private void copyHeroImage(UUID contentId, UUID heroId, String type) {
-
-
         try {
-
-
             Path sourceBase = Paths.get("Movie".equalsIgnoreCase(type) ? moviesPath : soapOperasPath).toAbsolutePath()
-
-
                     .normalize();
-
-
             Path targetBase = Paths.get(heroVideosPath).toAbsolutePath().normalize();
-
-
-            String[] extensions = {".jpg", ".jpeg", ".png", ".webp"};
-
-
-            for (String ext : extensions) {
-
-
-                Path sourceFile = sourceBase.resolve(contentId.toString() + ext);
-
-
-                if (Files.exists(sourceFile)) {
-
-
-                    Files.copy(sourceFile, targetBase.resolve(heroId.toString() + ext),
-
-
-                            StandardCopyOption.REPLACE_EXISTING);
-
-
-                    break;
-
-
-                }
-
-
+            if (!Files.exists(targetBase)) {
+                Files.createDirectories(targetBase);
             }
-
-
+            String[] extensions = {".jpg", ".jpeg", ".png", ".webp"};
+            for (String ext : extensions) {
+                Path sourceFile = sourceBase.resolve(contentId.toString() + ext);
+                if (Files.exists(sourceFile)) {
+                    Files.copy(sourceFile, targetBase.resolve(heroId.toString() + ext),
+                            StandardCopyOption.REPLACE_EXISTING);
+                    break;
+                }
+            }
         } catch (Exception e) {
-
-
             System.err.println("Hero resmi kopyalanamadı: " + e.getMessage());
-
-
         }
-
-
     }
 
-
     private void copyUpcomingPosterToTarget(UUID upcomingId, UUID targetId, String targetType) {
-
         if (upcomingId == null || targetId == null) return;
-
         try {
-
             Path upcomingBase = Paths.get(upcomingPath).toAbsolutePath().normalize();
-
             Path targetBase = Paths.get("Movie".equalsIgnoreCase(targetType) ? moviesPath : soapOperasPath).toAbsolutePath().normalize();
-
             if (!Files.exists(targetBase)) {
-
                 Files.createDirectories(targetBase);
-
             }
-
             String[] extensions = {".jpg", ".jpeg", ".png", ".webp"};
-
             for (String ext : extensions) {
-
                 Path src = upcomingBase.resolve(upcomingId + ext);
-
                 if (Files.exists(src)) {
-
-                    Files.copy(src, targetBase.resolve(targetId + ext), StandardCopyOption.REPLACE_EXISTING);
-
+                    ImageUtils.saveOptimizedImage(
+                            Files.readAllBytes(src),
+                            targetBase,
+                            targetId.toString(),
+                            ext,
+                            ImageUtils.DEFAULT_POSTER_MAX_WIDTH,
+                            ImageUtils.DEFAULT_POSTER_MAX_HEIGHT,
+                            ImageUtils.DEFAULT_POSTER_QUALITY
+                    );
                     break;
-
                 }
-
             }
-
         } catch (Exception e) {
-
             System.err.println("Upcoming resmi kopyalanamadı: " + e.getMessage());
-
         }
-
     }
 
 
@@ -3115,119 +3057,63 @@ public class AdminController {
 
 
     private void saveUpcomingImage(UUID id, MultipartFile image, UUID secondaryId) {
-
-
         try {
-
-
             Path targetPath = Paths.get(upcomingPath).toAbsolutePath().normalize();
-
-
-            if (!Files.exists(targetPath)) {
-
-
-                Files.createDirectories(targetPath);
-
-
-            }
-
-
             String extension = ".jpg";
-
-
             String originalName = image.getOriginalFilename();
-
-
             if (originalName != null && originalName.lastIndexOf(".") > 0) {
-
-
-                extension = originalName.substring(originalName.lastIndexOf("."));
-
-
+                extension = originalName.substring(originalName.lastIndexOf(".")).toLowerCase();
             }
 
-
-            Path primaryFile = targetPath.resolve(id.toString() + extension);
-
-
-            Files.copy(image.getInputStream(), primaryFile, StandardCopyOption.REPLACE_EXISTING);
-
+            Path primaryFile = ImageUtils.saveOptimizedImage(
+                    image.getBytes(),
+                    targetPath,
+                    id.toString(),
+                    extension,
+                    ImageUtils.DEFAULT_POSTER_MAX_WIDTH,
+                    ImageUtils.DEFAULT_POSTER_MAX_HEIGHT,
+                    ImageUtils.DEFAULT_POSTER_QUALITY
+            );
 
             if (secondaryId != null) {
-
-
-                Path secondaryFile = targetPath.resolve(secondaryId + extension);
-
-
-                Files.copy(primaryFile, secondaryFile, StandardCopyOption.REPLACE_EXISTING);
-
-
+                String savedExt = primaryFile.getFileName().toString()
+                        .substring(primaryFile.getFileName().toString().lastIndexOf('.'));
+                for (String ext : new String[] { ".jpg", ".jpeg", ".png", ".webp" }) {
+                    Files.deleteIfExists(targetPath.resolve(secondaryId + ext));
+                }
+                Files.copy(primaryFile, targetPath.resolve(secondaryId + savedExt), StandardCopyOption.REPLACE_EXISTING);
             }
-
-
         } catch (Exception e) {
-
-
             System.err.println("Upcoming resmi kaydedilemedi: " + e.getMessage());
-
-
         }
-
-
     }
 
-
     private void saveUpcomingImageFromUrl(UUID id, String imageUrl, UUID secondaryId) {
-
-
         try {
-
-
             byte[] imageBytes = tvMazeService.downloadImage(imageUrl);
-
-
-            if (imageBytes != null) {
-
-
-                Path targetPath = Paths.get(upcomingPath).toAbsolutePath().normalize().resolve(id.toString() + ".jpg");
-
-
-                if (!Files.exists(targetPath.getParent())) {
-
-
-                    Files.createDirectories(targetPath.getParent());
-
-
-                }
-
-
-                Files.write(targetPath, imageBytes);
-
-
+            if (imageBytes != null && imageBytes.length > 0) {
+                Path targetDir = Paths.get(upcomingPath).toAbsolutePath().normalize();
+                Path primaryFile = ImageUtils.saveOptimizedImage(
+                        imageBytes,
+                        targetDir,
+                        id.toString(),
+                        ".jpg",
+                        ImageUtils.DEFAULT_POSTER_MAX_WIDTH,
+                        ImageUtils.DEFAULT_POSTER_MAX_HEIGHT,
+                        ImageUtils.DEFAULT_POSTER_QUALITY
+                );
                 if (secondaryId != null) {
-
-
-                    Path secondaryPath = Paths.get(upcomingPath).toAbsolutePath().normalize().resolve(secondaryId + ".jpg");
-
-
-                    Files.write(secondaryPath, imageBytes);
-
-
+                    String savedExt = primaryFile.getFileName().toString()
+                            .substring(primaryFile.getFileName().toString().lastIndexOf('.'));
+                    for (String ext : new String[] { ".jpg", ".jpeg", ".png", ".webp" }) {
+                        Files.deleteIfExists(targetDir.resolve(secondaryId + ext));
+                    }
+                    Files.copy(primaryFile, targetDir.resolve(secondaryId + savedExt), StandardCopyOption.REPLACE_EXISTING);
                 }
-
-
             }
-
-
         } catch (Exception e) {
-
-
             System.err.println("URL'den upcoming resmi kaydedilemedi: " + e.getMessage());
-
-
         }
-
-
     }
 
 

@@ -11,6 +11,7 @@ import com.ses.whodatidols.repository.MovieRepository;
 import com.ses.whodatidols.repository.SeriesRepository;
 import com.ses.whodatidols.repository.StreamLiveRepository;
 import com.ses.whodatidols.util.FFmpegUtils;
+import com.ses.whodatidols.util.ImageUtils;
 import com.ses.whodatidols.viewmodel.CreateStreamLiveRequest;
 import com.ses.whodatidols.viewmodel.StreamLiveChatMessageDto;
 import com.ses.whodatidols.viewmodel.StreamLiveStatusDto;
@@ -362,13 +363,14 @@ public class StreamLiveService {
             // Kapak Resmi Kaydetme
             if (image != null && !image.isEmpty()) {
                 Path imagePath = streamLiveBasePath.resolve(contentId + ".jpg");
-                Files.copy(image.getInputStream(), imagePath, StandardCopyOption.REPLACE_EXISTING);
-                posterUrl = "/media/image//" + contentId;
+                ImageUtils.saveAsJpg(image.getInputStream(), imagePath);
+                posterUrl = "/media/image/" + contentId;
             } else if (imageUrl != null && !imageUrl.isBlank()) {
                 byte[] imgBytes = tvMazeService.downloadImage(imageUrl.trim());
                 if (imgBytes != null && imgBytes.length > 0) {
                     Path imagePath = streamLiveBasePath.resolve(contentId + ".jpg");
-                    Files.write(imagePath, imgBytes);
+                    ImageUtils.saveAsJpg(imgBytes, imagePath, ImageUtils.DEFAULT_POSTER_MAX_WIDTH,
+                            ImageUtils.DEFAULT_POSTER_MAX_HEIGHT, ImageUtils.DEFAULT_POSTER_QUALITY);
                     posterUrl = "/media/image/" + contentId;
                 } else {
                     posterUrl = imageUrl.trim();
@@ -566,13 +568,14 @@ public class StreamLiveService {
         // 3. Kapak resmi güncellendiyse
         if (image != null && !image.isEmpty()) {
             Path imagePath = streamLiveBasePath.resolve(existing.getContentId() + ".jpg");
-            Files.copy(image.getInputStream(), imagePath, StandardCopyOption.REPLACE_EXISTING);
+            ImageUtils.saveAsJpg(image.getInputStream(), imagePath);
             existing.setPosterUrl("/media/image/" + existing.getContentId());
         } else if (imageUrl != null && !imageUrl.isBlank()) {
             byte[] imgBytes = tvMazeService.downloadImage(imageUrl.trim());
             if (imgBytes != null && imgBytes.length > 0) {
                 Path imagePath = streamLiveBasePath.resolve(existing.getContentId() + ".jpg");
-                Files.write(imagePath, imgBytes);
+                ImageUtils.saveAsJpg(imgBytes, imagePath, ImageUtils.DEFAULT_POSTER_MAX_WIDTH,
+                        ImageUtils.DEFAULT_POSTER_MAX_HEIGHT, ImageUtils.DEFAULT_POSTER_QUALITY);
                 existing.setPosterUrl("/media/image/" + existing.getContentId());
             } else {
                 existing.setPosterUrl(imageUrl.trim());
