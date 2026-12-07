@@ -20,7 +20,7 @@ public class WebPushConfig {
     @Value("${webpush.vapid.private-key:}")
     private String privateKey;
 
-    @Value("${webpush.vapid.subject:mailto:info@whodatidols.com}")
+    @Value("${webpush.vapid.subject:mailto:destek@whodatidols.com}")
     private String subject;
 
     @Value("${webpush.enabled:true}")
@@ -49,7 +49,7 @@ public class WebPushConfig {
     }
 
     public String getSubject() {
-        return subject != null ? subject.trim() : "mailto:info@whodatidols.com";
+        return subject != null ? subject.trim() : "mailto:destek@whodatidols.com";
     }
 
     public boolean isEnabled() {

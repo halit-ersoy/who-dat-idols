@@ -27,10 +27,11 @@ public class AdminMailService {
 
     private static final Logger logger = LoggerFactory.getLogger(AdminMailService.class);
 
-    private final JavaMailSender defaultMailSender;
+    @Value("${mail.admin.support-password:}")
+    private String supportMailPassword;
 
-    @Value("${spring.mail.password:}")
-    private String mailPassword;
+    @Value("${mail.admin.bldizi-password:}")
+    private String bldiziMailPassword;
 
     @Value("${mail.imap.port:993}")
     private int imapPort;
@@ -62,7 +63,7 @@ public class AdminMailService {
 
     private final AccountInfo ACC_WHODATIDOLS = new AccountInfo(
             "whodatidols",
-            "info@whodatidols.com",
+            "destek@whodatidols.com",
             "Who Dat Idols",
             "mail.whodatidols.com",
             "mail.whodatidols.com"
@@ -76,8 +77,8 @@ public class AdminMailService {
             "mail.whodatidols.com"
     );
 
-    public AdminMailService(JavaMailSender defaultMailSender) {
-        this.defaultMailSender = defaultMailSender;
+    private String passwordFor(AccountInfo account) {
+        return account == ACC_BLDIZI ? bldiziMailPassword : supportMailPassword;
     }
 
     /**
@@ -129,6 +130,7 @@ public class AdminMailService {
     }
 
     private Store openStore(AccountInfo acc) throws MessagingException {
+        String mailPassword = passwordFor(acc);
         if (mailPassword == null || mailPassword.isBlank()) {
             throw new IllegalStateException("E-posta şifresi (MAIL_PASSWORD) ayarlanmamış.");
         }
@@ -425,7 +427,7 @@ public class AdminMailService {
         sender.setHost(acc.smtpHost);
         sender.setPort(587);
         sender.setUsername(acc.email);
-        sender.setPassword(mailPassword);
+        sender.setPassword(passwordFor(acc));
         sender.setDefaultEncoding("UTF-8");
 
         Properties props = sender.getJavaMailProperties();

@@ -8086,7 +8086,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (avatarEl) avatarEl.innerHTML = '<i class="fas fa-play"></i>';
         } else {
             if (titleEl) titleEl.textContent = 'Who Dat Idols';
-            if (displayEl) displayEl.textContent = 'info@whodatidols.com';
+            if (displayEl) displayEl.textContent = 'destek@whodatidols.com';
             if (cardEl) cardEl.classList.remove('bldizi-active');
             if (avatarEl) avatarEl.innerHTML = '<i class="fas fa-shield-halved"></i>';
         }
