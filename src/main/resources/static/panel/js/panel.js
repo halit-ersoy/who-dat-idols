@@ -667,8 +667,36 @@ document.addEventListener('DOMContentLoaded', function () {
     const calendarForm = document.getElementById('calendarForm');
     let currentCalendarFilter = 'all';
 
+    function syncCalendarPlatformCards() {
+        const checkedRadio = document.querySelector('input[name="calendarPlatform"]:checked');
+        const checkedVal = checkedRadio ? checkedRadio.value : 'whodatidols';
+        document.querySelectorAll('#calPlatformCards .cal-platform-card').forEach(card => {
+            if (card.getAttribute('data-platform') === checkedVal) {
+                card.classList.add('active');
+            } else {
+                card.classList.remove('active');
+            }
+        });
+    }
+
     if (calendarForm) {
         fetchCalendarEvents();
+        syncCalendarPlatformCards();
+
+        // Platform card radio change listener
+        document.querySelectorAll('input[name="calendarPlatform"]').forEach(radio => {
+            radio.addEventListener('change', syncCalendarPlatformCards);
+        });
+
+        // Table filter switch listener
+        document.querySelectorAll('input[name="calendarTableFilter"]').forEach(radio => {
+            radio.addEventListener('change', function () {
+                if (this.checked) {
+                    currentCalendarFilter = this.value;
+                    fetchCalendarEvents();
+                }
+            });
+        });
 
         // Poster URL live preview
         const posterUrlInput = document.getElementById('calendarPosterUrl');
@@ -679,7 +707,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const val = posterUrlInput.value.trim();
                 if (val) {
                     posterImg.src = val;
-                    posterPreview.style.display = 'block';
+                    posterPreview.style.display = 'flex';
                 } else {
                     posterPreview.style.display = 'none';
                 }
@@ -726,13 +754,14 @@ document.addEventListener('DOMContentLoaded', function () {
                                     document.getElementById('calendarPosterUrl').value = posterUrl;
                                     if (posterPreview && posterImg) {
                                         posterImg.src = posterUrl;
-                                        posterPreview.style.display = 'block';
+                                        posterPreview.style.display = 'flex';
                                     }
 
                                     // Set platform
                                     const isBlItem = item.isBl || item.SeriesType === 'BL' || (item.category && item.category.includes('BL'));
                                     const targetRadio = document.querySelector(`input[name="calendarPlatform"][value="${isBlItem ? 'bldizi' : 'whodatidols'}"]`);
                                     if (targetRadio) targetRadio.checked = true;
+                                    syncCalendarPlatformCards();
 
                                     if (calRefDisplay) {
                                         calRefDisplay.querySelector('strong').innerText = item.Name || item.name;
@@ -767,7 +796,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 dayOfWeek: document.getElementById('calendarDay').value,
                 title: document.getElementById('calendarTitle').value.trim(),
                 episode: document.getElementById('calendarEpisode').value.trim(),
-                showTime: document.getElementById('calendarTime').value,
+                showTime: '',
                 platform: platformVal,
                 isBl: platformVal === 'bldizi',
                 channel: document.getElementById('calendarChannel').value.trim(),
@@ -802,6 +831,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     // Reset to WDI
                     const wdiRadio = document.querySelector('input[name="calendarPlatform"][value="whodatidols"]');
                     if (wdiRadio) wdiRadio.checked = true;
+                    syncCalendarPlatformCards();
 
                     fetchCalendarEvents();
                     alert("Etkinlik takvime başarıyla eklendi!");
@@ -816,13 +846,14 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // Filter Buttons
+    // Filter Switch helper
     window.filterCalendarTable = function (platform) {
         currentCalendarFilter = platform;
-        document.querySelectorAll('.calendar-table-filters .btn-filter').forEach(btn => btn.classList.remove('active'));
-        if (platform === 'all') document.getElementById('calFilterAll')?.classList.add('active');
-        if (platform === 'whodatidols') document.getElementById('calFilterWdi')?.classList.add('active');
-        if (platform === 'bldizi') document.getElementById('calFilterBl')?.classList.add('active');
+        const targetRadio = document.querySelector(`input[name="calendarTableFilter"][value="${platform}"]`);
+        if (targetRadio) targetRadio.checked = true;
+        if (typeof window.updateAllDynamicSliders === 'function') {
+            window.updateAllDynamicSliders();
+        }
         fetchCalendarEvents();
     };
 
@@ -861,7 +892,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
 
                 if (eventsList.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding: 20px; color: #888;">Takvimde kayıtlı etkinlik bulunamadı.</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding: 28px; color: rgba(255,255,255,0.45);">Takvimde kayıtlı etkinlik bulunamadı.</td></tr>';
                     return;
                 }
 
@@ -869,27 +900,26 @@ document.addEventListener('DOMContentLoaded', function () {
                     const tr = document.createElement('tr');
                     const dayName = dayNames[(event.dayOfWeek || '').toLowerCase()] || event.dayOfWeek;
                     const poster = event.posterUrl || 'https://via.placeholder.com/60x85?text=No+Poster';
-                    
-                    let platBadge = '<span class="badge" style="background: rgba(0, 255, 163, 0.2); color: #00ffa3; border: 1px solid rgba(0, 255, 163, 0.4); font-size: 11px; padding: 3px 8px; border-radius: 4px;">WDI</span>';
+
+                    let platBadge = '<span class="badge" style="background: rgba(0, 255, 163, 0.16); color: #00ffa3; border: 1px solid rgba(0, 255, 163, 0.35); font-size: 11px; padding: 3px 9px; border-radius: 6px; font-weight: 600;">WDI</span>';
                     if (event.platform === 'bldizi' || event.isBl === true) {
-                        platBadge = '<span class="badge" style="background: rgba(255, 64, 129, 0.2); color: #ff4081; border: 1px solid rgba(255, 64, 129, 0.4); font-size: 11px; padding: 3px 8px; border-radius: 4px;">BL Dizi</span>';
+                        platBadge = '<span class="badge" style="background: rgba(255, 64, 129, 0.16); color: #ff4081; border: 1px solid rgba(255, 64, 129, 0.35); font-size: 11px; padding: 3px 9px; border-radius: 6px; font-weight: 600;">BL Dizi</span>';
                     } else if (event.platform === 'all' || event.platform === 'both') {
-                        platBadge = '<span class="badge" style="background: rgba(255, 183, 3, 0.2); color: #ffb703; border: 1px solid rgba(255, 183, 3, 0.4); font-size: 11px; padding: 3px 8px; border-radius: 4px;">Ortak</span>';
+                        platBadge = '<span class="badge" style="background: rgba(255, 183, 3, 0.16); color: #ffb703; border: 1px solid rgba(255, 183, 3, 0.35); font-size: 11px; padding: 3px 9px; border-radius: 6px; font-weight: 600;">Ortak</span>';
                     }
 
-                    const channelTag = event.channel ? `<span style="display: inline-block; background: rgba(255,255,255,0.08); padding: 2px 6px; border-radius: 4px; font-size: 11px; color: #ccc; margin-left: 6px;">${event.channel}</span>` : '';
+                    const channelHtml = event.channel
+                        ? `<span style="display: inline-block; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.1); padding: 3px 9px; border-radius: 6px; font-size: 11px; color: rgba(255,255,255,0.8);">${event.channel}</span>`
+                        : '<span style="color: rgba(255,255,255,0.35);">—</span>';
 
                     tr.innerHTML = `
                         <td>
-                            <img src="${poster}" style="width: 38px; height: 54px; object-fit: cover; border-radius: 4px; border: 1px solid rgba(255,255,255,0.1);" onerror="this.onerror=null;this.src='https://via.placeholder.com/60x85?text=Yok';">
+                            <img src="${poster}" style="width: 38px; height: 54px; object-fit: cover; border-radius: 6px; border: 1px solid rgba(255,255,255,0.12);" onerror="this.onerror=null;this.src='https://via.placeholder.com/60x85?text=Yok';">
                         </td>
                         <td style="font-weight: 600;">${dayName}</td>
-                        <td style="color: var(--primary-color); font-weight: 700;">${event.time || ''}</td>
-                        <td style="font-weight: 600;">
-                            ${event.title}
-                            ${channelTag}
-                        </td>
-                        <td style="color: rgba(255,255,255,0.7);">${event.episode || '-'}</td>
+                        <td style="font-weight: 600; color: #fff;">${event.title || '-'}</td>
+                        <td>${channelHtml}</td>
+                        <td style="color: rgba(255,255,255,0.72);">${event.episode || '—'}</td>
                         <td>${platBadge}</td>
                         <td>
                             <button type="button" class="btn btn-sm btn-danger" onclick='deleteCalendarEvent("${event.id}")'>
@@ -4000,16 +4030,10 @@ document.addEventListener('DOMContentLoaded', function () {
             const calTvmaze = document.getElementById('calendarTvmazeId');
             if (calTvmaze) calTvmaze.value = (source === 'tvmaze') ? data.id : '';
 
-            // Auto-detect day and time if TVMaze schedule is available
-            if (source === 'tvmaze' && data.schedule) {
-                if (data.schedule.time) {
-                    const calTime = document.getElementById('calendarTime');
-                    if (calTime) calTime.value = data.schedule.time;
-                }
-                if (data.schedule.days && data.schedule.days.length > 0) {
-                    const calDay = document.getElementById('calendarDay');
-                    if (calDay) calDay.value = data.schedule.days[0].toLowerCase();
-                }
+            // Auto-detect day if TVMaze schedule is available
+            if (source === 'tvmaze' && data.schedule && data.schedule.days && data.schedule.days.length > 0) {
+                const calDay = document.getElementById('calendarDay');
+                if (calDay) calDay.value = data.schedule.days[0].toLowerCase();
             }
 
             // Auto-detect BL platform
@@ -4018,6 +4042,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const blRadio = document.querySelector('input[name="calendarPlatform"][value="bldizi"]');
                 if (blRadio) blRadio.checked = true;
             }
+            syncCalendarPlatformCards();
 
             // Poster Preview
             const preview = document.getElementById('calendarPosterPreview');
@@ -4025,7 +4050,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (preview && previewImg) {
                 if (image) {
                     previewImg.src = image;
-                    preview.style.display = 'block';
+                    preview.style.display = 'flex';
                 } else {
                     preview.style.display = 'none';
                 }

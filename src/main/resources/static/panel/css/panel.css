@@ -4548,6 +4548,205 @@ input[type='checkbox']:hover {
     color: rgba(255, 255, 255, 0.55);
 }
 
+/* ===========================================================
+   TAKVİM YÖNETİMİ (CALENDAR MANAGEMENT)
+   =========================================================== */
+.cal-platform-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 4px;
+}
+
+@media (max-width: 768px) {
+    .cal-platform-cards {
+        grid-template-columns: 1fr;
+    }
+}
+
+.form-group label.cal-platform-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 18px;
+    margin: 0;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1.5px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+    cursor: pointer;
+    transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+    user-select: none;
+}
+
+.form-group label.cal-platform-card input[type="radio"] {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+    padding: 0 !important;
+    position: absolute !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+.cal-platform-card:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.2);
+    transform: translateY(-2px);
+}
+
+.cal-platform-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem;
+    flex-shrink: 0;
+    transition: transform 0.25s ease;
+}
+
+.cal-platform-card:hover .cal-platform-icon {
+    transform: scale(1.08);
+}
+
+.cal-platform-icon.wdi {
+    background: rgba(0, 255, 163, 0.12);
+    color: #00ffa3;
+    border: 1px solid rgba(0, 255, 163, 0.28);
+}
+
+.cal-platform-icon.bldizi {
+    background: rgba(255, 64, 129, 0.14);
+    color: #ff4081;
+    border: 1px solid rgba(255, 64, 129, 0.28);
+}
+
+.cal-platform-icon.all {
+    background: rgba(255, 183, 3, 0.14);
+    color: #ffb703;
+    border: 1px solid rgba(255, 183, 3, 0.28);
+}
+
+.cal-platform-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.cal-platform-title {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: #ffffff;
+    line-height: 1.25;
+}
+
+.cal-platform-sub {
+    font-size: 0.74rem;
+    color: rgba(255, 255, 255, 0.48);
+    margin-top: 2px;
+    font-family: monospace;
+}
+
+.cal-platform-check {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    color: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.68rem;
+    flex-shrink: 0;
+    transition: all 0.2s ease;
+}
+
+.form-group label.cal-platform-card[data-platform="whodatidols"].active,
+.form-group label.cal-platform-card[data-platform="whodatidols"]:has(input:checked) {
+    background: linear-gradient(145deg, rgba(0, 255, 163, 0.15) 0%, rgba(0, 255, 163, 0.04) 100%);
+    border-color: #00ffa3;
+    box-shadow: 0 0 18px rgba(0, 255, 163, 0.2);
+}
+
+.form-group label.cal-platform-card[data-platform="whodatidols"].active .cal-platform-check,
+.form-group label.cal-platform-card[data-platform="whodatidols"]:has(input:checked) .cal-platform-check {
+    background: #00ffa3;
+    color: #000;
+}
+
+.form-group label.cal-platform-card[data-platform="bldizi"].active,
+.form-group label.cal-platform-card[data-platform="bldizi"]:has(input:checked) {
+    background: linear-gradient(145deg, rgba(255, 64, 129, 0.16) 0%, rgba(255, 64, 129, 0.04) 100%);
+    border-color: #ff4081;
+    box-shadow: 0 0 18px rgba(255, 64, 129, 0.2);
+}
+
+.form-group label.cal-platform-card[data-platform="bldizi"].active .cal-platform-check,
+.form-group label.cal-platform-card[data-platform="bldizi"]:has(input:checked) .cal-platform-check {
+    background: #ff4081;
+    color: #fff;
+}
+
+.form-group label.cal-platform-card[data-platform="all"].active,
+.form-group label.cal-platform-card[data-platform="all"]:has(input:checked) {
+    background: linear-gradient(145deg, rgba(255, 183, 3, 0.16) 0%, rgba(255, 183, 3, 0.04) 100%);
+    border-color: #ffb703;
+    box-shadow: 0 0 18px rgba(255, 183, 3, 0.2);
+}
+
+.form-group label.cal-platform-card[data-platform="all"].active .cal-platform-check,
+.form-group label.cal-platform-card[data-platform="all"]:has(input:checked) .cal-platform-check {
+    background: #ffb703;
+    color: #000;
+}
+
+.cal-divider {
+    border: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    margin: 28px 0 22px;
+}
+
+.cal-list-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.cal-list-header h3 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-main);
+}
+
+.cal-poster-preview-card {
+    margin-top: 12px;
+    display: none;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 14px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+}
+
+.cal-poster-preview-card img {
+    width: 64px;
+    height: 92px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
 /* RESPONSIVE LAYOUT */
 @media (max-width: 1024px) {
     .charts-container {
