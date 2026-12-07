@@ -53,15 +53,19 @@ export function initHeroCarousel() {
             const isImage = isImageValue === true || isImageValue === 1 || isImageValue === "1" || isImageValue === "true" ||
                             hero.mediaType === 'image' || hero.mediatype === 'image' || hero.media_type === 'image';
 
+            const imgLoadAttrs = index === 0
+                ? 'decoding="async" fetchpriority="high"'
+                : 'loading="lazy" decoding="async"';
+
             const mediaHtml = !isImage ? `
                 <video class="hero-bg-video" data-hero-id="${hero.ID}" data-index="${index}" muted playsinline loop>
                     <div class="img-skeleton">
-                        <img class="hero-bg" src="/media/image/${hero.ID}" alt="${hero.name}">
+                        <img class="hero-bg" src="/media/image/${hero.ID}" alt="${hero.name}" ${imgLoadAttrs}>
                     </div>
                 </video>
             ` : `
                 <div class="img-skeleton">
-                    <img class="hero-bg" src="/media/image/${hero.ID}" alt="${hero.name}">
+                    <img class="hero-bg" src="/media/image/${hero.ID}" alt="${hero.name}" ${imgLoadAttrs}>
                 </div>
             `;
 
@@ -371,5 +375,5 @@ export function initHeroCarousel() {
     }
 
     // Initialize hero section with data
-    initHeroDataSection();
+    return initHeroDataSection();
 }

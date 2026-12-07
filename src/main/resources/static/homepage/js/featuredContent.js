@@ -54,7 +54,15 @@ export function initFeaturedContent() {
     };
 
     updateToggleState();
-    loadPage(1);
+    loadPage(1, true);
+
+    window.addEventListener('resize', () => {
+        const newLimit = window.innerWidth <= 1024 ? 10 : 20;
+        if (newLimit !== itemsPerPage && !isLoading) {
+            console.log(`[Featured] Resize detected, new itemsPerPage: ${newLimit}`);
+            loadPage(1);
+        }
+    });
 
     movieToggle.addEventListener('click', () => {
         if (currentMode !== 'movies' && !isLoading) {
@@ -82,16 +90,13 @@ export function initFeaturedContent() {
         toggleContainer.classList.toggle('movies-active', currentMode === 'movies');
     }
 
-    async function loadPage(page) {
+    async function loadPage(page, immediate = false) {
         isLoading = true;
         currentPage = page;
         itemsPerPage = window.innerWidth <= 1024 ? 10 : 20;
         console.log(`[Featured] Loading page ${page}, itemsPerPage: ${itemsPerPage} (innerWidth: ${window.innerWidth})`);
 
-        // Match Weekly Best transition: add fade-out and wait
-        featuredGrid.classList.add('fade-out');
-
-        setTimeout(async () => {
+        const runLoad = async () => {
             let skeletonHtml = '';
             // Match skeleton count to itemsPerPage
             for (let i = 0; i < itemsPerPage; i++) {
@@ -129,7 +134,15 @@ export function initFeaturedContent() {
             } finally {
                 isLoading = false;
             }
-        }, 300);
+        };
+
+        if (immediate) {
+            await runLoad();
+        } else {
+            // Match Weekly Best transition: add fade-out and wait
+            featuredGrid.classList.add('fade-out');
+            setTimeout(runLoad, 300);
+        }
     }
 
     function renderFeaturedGrid(data, type) {
@@ -174,7 +187,7 @@ export function initFeaturedContent() {
 
                 el.innerHTML = `
                     <div class="item-thumb img-skeleton">
-                        <img src="${item.image}" alt="${item.title}">
+                        <img src="${item.image}" alt="${item.title}" loading="lazy" decoding="async">
                     </div>
                     ${item.finalStatus === 1 ? '<span class="badge final-badge">Final</span>' : ''}
                     ${item.finalStatus === 2 ? '<span class="badge final-badge season-final">Sezon Finali</span>' : ''}
@@ -264,12 +277,5 @@ export function initFeaturedContent() {
             paginationContainer.appendChild(createButton(page, page === currentPage));
             lastPageAdded = page;
         }
-        window.addEventListener('resize', () => {
-            const newLimit = window.innerWidth <= 1024 ? 10 : 20;
-            if (newLimit !== itemsPerPage && !isLoading) {
-                console.log(`[Featured] Resize detected, new itemsPerPage: ${newLimit}`);
-                loadPage(1);
-            }
-        });
     }
 }
