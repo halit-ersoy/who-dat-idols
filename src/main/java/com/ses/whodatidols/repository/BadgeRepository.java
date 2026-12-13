@@ -561,8 +561,6 @@ public class BadgeRepository {
                 SELECT
                     P.ID AS id,
                     P.nickname AS nickname,
-                    P.name AS name,
-                    P.surname AS surname,
                     P.role AS role,
                     P.isVerified AS isVerified,
                     P.avatarFrame AS avatarFrame,
@@ -582,8 +580,6 @@ public class BadgeRepository {
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("id", uid.toString());
                 item.put("nickname", row.get("nickname"));
-                item.put("name", row.get("name"));
-                item.put("surname", row.get("surname"));
                 item.put("role", row.get("role"));
                 item.put("isVerified", Boolean.TRUE.equals(row.get("isVerified"))
                         || (row.get("isVerified") instanceof Number n && n.intValue() == 1));
@@ -622,7 +618,7 @@ public class BadgeRepository {
         String idStr = rawContentId.toString();
         try {
             Integer movieCnt = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM Movie WHERE ID = ?", Integer.class, idStr);
+                    "SELECT COUNT(*) FROM Movie M WHERE M.ID = ? AND (M.isBl = 0 OR M.isBl IS NULL)", Integer.class, idStr);
             if (movieCnt != null && movieCnt > 0) {
                 Map<String, Object> target = new LinkedHashMap<>();
                 target.put("contentId", rawContentId);
@@ -631,7 +627,7 @@ public class BadgeRepository {
             }
 
             Integer seriesCnt = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM Series WHERE ID = ?", Integer.class, idStr);
+                    "SELECT COUNT(*) FROM Series S WHERE S.ID = ? AND (S.isBl = 0 OR S.isBl IS NULL)", Integer.class, idStr);
             if (seriesCnt != null && seriesCnt > 0) {
                 Map<String, Object> target = new LinkedHashMap<>();
                 target.put("contentId", rawContentId);
@@ -640,7 +636,7 @@ public class BadgeRepository {
             }
 
             Integer episodeCnt = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM Episode WHERE ID = ?", Integer.class, idStr);
+                    "SELECT COUNT(*) FROM Episode E JOIN Series S ON E.SeriesId = S.ID WHERE E.ID = ? AND (S.isBl = 0 OR S.isBl IS NULL)", Integer.class, idStr);
             if (episodeCnt != null && episodeCnt > 0) {
                 Map<String, Object> target = new LinkedHashMap<>();
                 target.put("contentId", rawContentId);
@@ -728,10 +724,12 @@ public class BadgeRepository {
                     SELECT CAST(W.ContentId AS VARCHAR(36)) AS episodeId, W.Status AS status
                     FROM UserWatchStatus W
                     JOIN Episode E ON W.ContentId = E.ID
+                    JOIN Series S ON E.SeriesId = S.ID
                     WHERE W.UserId = ?
                       AND E.SeriesId = ?
                       AND W.ContentType = 'episode'
                       AND W.Status IN ('WATCHING', 'COMPLETED')
+                      AND (S.isBl = 0 OR S.isBl IS NULL)
                     """;
             List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql, userId.toString(), seriesId.toString());
             for (Map<String, Object> r : rows) {
@@ -764,13 +762,13 @@ public class BadgeRepository {
                         M.ReleaseYear AS releaseYear,
                         CAST(COALESCE(M.ID, S.ID, SE.ID, E.ID) AS VARCHAR(36)) AS imageId
                     FROM UserWatchStatus W
-                    LEFT JOIN Movie M ON W.ContentId = M.ID AND W.ContentType = 'movie'
-                    LEFT JOIN Series S ON W.ContentId = S.ID AND W.ContentType = 'series'
+                    LEFT JOIN Movie M ON W.ContentId = M.ID AND W.ContentType = 'movie' AND (M.isBl = 0 OR M.isBl IS NULL)
+                    LEFT JOIN Series S ON W.ContentId = S.ID AND W.ContentType = 'series' AND (S.isBl = 0 OR S.isBl IS NULL)
                     LEFT JOIN Episode E ON W.ContentId = E.ID AND W.ContentType = 'episode'
-                    LEFT JOIN Series SE ON E.SeriesId = SE.ID
+                    LEFT JOIN Series SE ON E.SeriesId = SE.ID AND (SE.isBl = 0 OR SE.isBl IS NULL)
                     WHERE W.UserId = ?
                       AND W.Status IN ('WATCHING', 'COMPLETED')
-                      AND (M.ID IS NOT NULL OR S.ID IS NOT NULL OR E.ID IS NOT NULL)
+                      AND (M.ID IS NOT NULL OR S.ID IS NOT NULL OR SE.ID IS NOT NULL)
                     ORDER BY W.UpdatedAt DESC
                     """;
             List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql, userId.toString());

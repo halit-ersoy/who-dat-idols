@@ -153,6 +153,10 @@ public class WatchHistoryRepository {
                 LEFT JOIN Episode E ON H.ContentId = E.ID AND H.ContentType = 'episode'
                 LEFT JOIN Series S ON (H.ContentType = 'episode' AND E.SeriesId = S.ID) OR (H.ContentType = 'series' AND H.ContentId = S.ID)
                 WHERE H.UserID = ?
+                  AND (
+                      (H.ContentType = 'movie' AND M.ID IS NOT NULL AND (M.isBl = 0 OR M.isBl IS NULL))
+                      OR (H.ContentType IN ('series', 'episode') AND S.ID IS NOT NULL AND (S.isBl = 0 OR S.isBl IS NULL))
+                  )
                 ORDER BY H.WatchedAt DESC
                 """;
 

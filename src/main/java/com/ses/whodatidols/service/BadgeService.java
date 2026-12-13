@@ -399,19 +399,33 @@ public class BadgeService {
         p.put("im_here", maxDailySlots);
         p.put("like_clockwork", distinctMonths);
 
-        // Comments metrics
-        int totalComments = queryInt("SELECT COUNT(*) FROM Comments WHERE UserId = ?", uid);
-        int totalLikesReceived = queryInt("SELECT COALESCE(SUM(LikeCount), 0) FROM Comments WHERE UserId = ?", uid);
-        int spoilerComments = queryInt("SELECT COUNT(*) FROM Comments WHERE UserId = ? AND Spoiler = 1", uid);
+        // Comments metrics (Who Dat Idols? content only)
+        String wdiCommentCondition = """
+                (
+                    EXISTS (SELECT 1 FROM Movie m WHERE m.ID = c.ContentId AND (m.isBl = 0 OR m.isBl IS NULL))
+                    OR EXISTS (SELECT 1 FROM Series s WHERE s.ID = c.ContentId AND (s.isBl = 0 OR s.isBl IS NULL))
+                    OR EXISTS (SELECT 1 FROM Episode e JOIN Series s_ep ON e.SeriesId = s_ep.ID WHERE e.ID = c.ContentId AND (s_ep.isBl = 0 OR s_ep.isBl IS NULL))
+                    OR EXISTS (SELECT 1 FROM Upcoming u WHERE u.ID = c.ContentId AND (u.isBl = 0 OR u.isBl IS NULL))
+                )
+                """;
+
+        int totalComments = queryInt("SELECT COUNT(*) FROM Comments c WHERE c.UserId = ? AND " + wdiCommentCondition, uid);
+        int totalLikesReceived = queryInt("SELECT COALESCE(SUM(c.LikeCount), 0) FROM Comments c WHERE c.UserId = ? AND " + wdiCommentCondition, uid);
+        int spoilerComments = queryInt("SELECT COUNT(*) FROM Comments c WHERE c.UserId = ? AND c.Spoiler = 1 AND " + wdiCommentCondition, uid);
         int maxCommentsSameDayDistinctContent = queryInt("""
                 SELECT COALESCE(MAX(cnt), 0) FROM (
-                    SELECT COUNT(DISTINCT ContentId) AS cnt
-                    FROM Comments
-                    WHERE UserId = ?
-                    GROUP BY CAST(CreatedAt AS DATE)
+                    SELECT COUNT(DISTINCT c.ContentId) AS cnt
+                    FROM Comments c
+                    WHERE c.UserId = ? AND %s
+                    GROUP BY CAST(c.CreatedAt AS DATE)
                 ) T
-                """, uid);
-        int likedCommentsCount = queryInt("SELECT COUNT(DISTINCT CommentId) FROM CommentLikes WHERE UserId = ?", uid);
+                """.formatted(wdiCommentCondition), uid);
+        int likedCommentsCount = queryInt("""
+                SELECT COUNT(DISTINCT cl.CommentId)
+                FROM CommentLikes cl
+                JOIN Comments c ON cl.CommentId = c.ID
+                WHERE cl.UserId = ? AND %s
+                """.formatted(wdiCommentCondition), uid);
 
         p.put("comment_master", totalComments);
         p.put("legend_contributor", totalComments);
@@ -477,7 +491,7 @@ public class BadgeService {
         p.put("marathoner", maxEpisodesOneDay);
         p.put("dropper", droppedSeriesCount);
 
-        // Social butterfly (10 different users interacted with via DM, comment replies, or comment likes)
+        // Social butterfly (10 different users interacted with via DM, WDI comment replies, or WDI comment likes)
         int socialInteractions = queryInt("""
                 SELECT COUNT(DISTINCT OtherUser) FROM (
                     SELECT ReceiverID AS OtherUser FROM UserMessages WHERE SenderID = ?
@@ -488,18 +502,19 @@ public class BadgeService {
                     FROM Comments reply
                     JOIN Comments parent ON reply.ParentId = parent.ID
                     WHERE reply.UserId = ? AND parent.UserId IS NOT NULL
+                      AND EXISTS (SELECT 1 FROM Comments c WHERE c.ID = reply.ID AND %s)
                     UNION
                     SELECT c.UserId AS OtherUser
                     FROM CommentLikes cl
                     JOIN Comments c ON cl.CommentId = c.ID
-                    WHERE cl.UserId = ? AND c.UserId IS NOT NULL
+                    WHERE cl.UserId = ? AND c.UserId IS NOT NULL AND %s
                 ) S
                 WHERE OtherUser != ?
-                """, uid, uid, uid, uid, uid);
+                """.formatted(wdiCommentCondition, wdiCommentCondition), uid, uid, uid, uid, uid);
         p.put("social_butterfly", socialInteractions);
 
         // Content requests & Series ratings
-        int requestsCount = queryInt("SELECT COUNT(*) FROM ContentRequest WHERE UserId = ?", uid);
+        int requestsCount = queryInt("SELECT COUNT(*) FROM ContentRequest WHERE UserId = ? AND (IsBl = 0 OR IsBl IS NULL) AND (LOWER(COALESCE(Platform, 'whodatidols')) = 'whodatidols')", uid);
         int ratedSeriesCount = queryInt("SELECT COUNT(DISTINCT SeriesId) FROM SeriesRating WHERE UserId = ?", uid);
         p.put("request_hunter", requestsCount);
         p.put("reviewer", ratedSeriesCount);
