@@ -1,5 +1,7 @@
 package com.ses.whodatidols.viewmodel;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public class StreamLiveChatMessageDto {
@@ -10,6 +12,7 @@ public class StreamLiveChatMessageDto {
     private String message;
     private long sentAt;
     private boolean verified;
+    private List<Map<String, Object>> badges;
 
     public StreamLiveChatMessageDto() {
     }
@@ -103,5 +106,13 @@ public class StreamLiveChatMessageDto {
 
     public void setIsVerified(boolean isVerified) {
         this.verified = isVerified;
+    }
+
+    public List<Map<String, Object>> getBadges() {
+        return badges;
+    }
+
+    public void setBadges(List<Map<String, Object>> badges) {
+        this.badges = badges;
     }
 }

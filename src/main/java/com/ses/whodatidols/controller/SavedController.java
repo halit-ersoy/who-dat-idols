@@ -1,10 +1,12 @@
 package com.ses.whodatidols.controller;
 
+import com.ses.whodatidols.service.BadgeService;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,9 +17,11 @@ import java.util.UUID;
 @SuppressWarnings({"SqlResolve", "SqlNoDataSourceInspection"})
 public class SavedController {
     private final JdbcTemplate jdbcTemplate;
+    private final BadgeService badgeService;
 
-    public SavedController(JdbcTemplate jdbcTemplate) {
+    public SavedController(JdbcTemplate jdbcTemplate, BadgeService badgeService) {
         this.jdbcTemplate = jdbcTemplate;
+        this.badgeService = badgeService;
         ensureSchema();
     }
 
@@ -252,7 +256,13 @@ public class SavedController {
                     "INSERT INTO UserListItems (ListID, VideoID, VideoType) VALUES (?, ?, ?)",
                     listId, targetId.toString(), videoType);
 
-            return ResponseEntity.ok(Map.of("Result", 1, "Message", "Added to list"));
+            List<Map<String, Object>> newlyUnlocked = Collections.emptyList();
+            try {
+                badgeService.evaluateUserBadges(userId);
+                newlyUnlocked = badgeService.getPendingNotifications(userId);
+            } catch (Exception ignored) {}
+
+            return ResponseEntity.ok(Map.of("Result", 1, "Message", "Added to list", "newlyUnlocked", newlyUnlocked));
         } catch (Exception e) {
             return ResponseEntity.status(500).body(Map.of("Result", 0, "Message", "Error: " + e.getMessage()));
         }

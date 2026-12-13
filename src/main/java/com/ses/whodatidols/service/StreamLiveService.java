@@ -6,6 +6,7 @@ import com.ses.whodatidols.model.Series;
 import com.ses.whodatidols.model.StreamLive;
 import com.ses.whodatidols.model.StreamLiveChat;
 import com.ses.whodatidols.model.Person;
+import com.ses.whodatidols.repository.BadgeRepository;
 import com.ses.whodatidols.repository.PersonRepository;
 import com.ses.whodatidols.repository.MovieRepository;
 import com.ses.whodatidols.repository.SeriesRepository;
@@ -28,8 +29,10 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.sql.Timestamp;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -55,6 +58,7 @@ public class StreamLiveService {
     private final FFmpegUtils ffmpegUtils;
     private final TvMazeService tvMazeService;
     private final PersonRepository personRepository;
+    private final BadgeRepository badgeRepository;
     private final StreamLiveViewerTracker streamLiveViewerTracker;
 
     // Rate-limiting: User ID -> Last sent message timestamp
@@ -66,6 +70,7 @@ public class StreamLiveService {
                              FFmpegUtils ffmpegUtils,
                              TvMazeService tvMazeService,
                              PersonRepository personRepository,
+                             BadgeRepository badgeRepository,
                              StreamLiveViewerTracker streamLiveViewerTracker) {
         this.streamLiveRepository = streamLiveRepository;
         this.movieRepository = movieRepository;
@@ -73,6 +78,7 @@ public class StreamLiveService {
         this.ffmpegUtils = ffmpegUtils;
         this.tvMazeService = tvMazeService;
         this.personRepository = personRepository;
+        this.badgeRepository = badgeRepository;
         this.streamLiveViewerTracker = streamLiveViewerTracker;
     }
 
@@ -274,7 +280,7 @@ public class StreamLiveService {
 
         streamLiveRepository.saveChatMessage(chat);
 
-        return new StreamLiveChatMessageDto(
+        StreamLiveChatMessageDto dto = new StreamLiveChatMessageDto(
                 chat.getId(),
                 chat.getStreamLiveId(),
                 chat.getUserId(),
@@ -283,20 +289,39 @@ public class StreamLiveService {
                 now,
                 isVerified
         );
+        if (userId != null) {
+            dto.setBadges(badgeRepository.getShowcaseBadgesForUser(userId, 2));
+        } else {
+            dto.setBadges(Collections.emptyList());
+        }
+        return dto;
     }
 
     public List<StreamLiveChatMessageDto> getRecentChatHistory(UUID streamLiveId, int limit) {
-        return streamLiveRepository.getRecentChatMessages(streamLiveId, Math.min(limit, 100))
-                .stream()
-                .map(c -> new StreamLiveChatMessageDto(
-                        c.getId(),
-                        c.getStreamLiveId(),
-                        c.getUserId(),
-                        c.getNickname(),
-                        c.getMessage(),
-                        c.getSentAt().getTime(),
-                        c.isVerified()
-                ))
+        List<StreamLiveChat> history = streamLiveRepository.getRecentChatMessages(streamLiveId, Math.min(limit, 100));
+        List<UUID> userIds = history.stream()
+                .map(StreamLiveChat::getUserId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<UUID, List<Map<String, Object>>> badgesMap = badgeRepository.getShowcaseBadgesForUsers(userIds, 2);
+
+        return history.stream()
+                .map(c -> {
+                    StreamLiveChatMessageDto dto = new StreamLiveChatMessageDto(
+                            c.getId(),
+                            c.getStreamLiveId(),
+                            c.getUserId(),
+                            c.getNickname(),
+                            c.getMessage(),
+                            c.getSentAt().getTime(),
+                            c.isVerified()
+                    );
+                    dto.setBadges(c.getUserId() != null
+                            ? badgesMap.getOrDefault(c.getUserId(), Collections.emptyList())
+                            : Collections.emptyList());
+                    return dto;
+                })
                 .collect(Collectors.toList());
     }
 

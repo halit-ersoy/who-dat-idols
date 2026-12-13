@@ -111,6 +111,209 @@ public class AdminMailService {
         return store;
     }
 
+    public record ScannedMailMessage(
+            String accountId,
+            String accountEmail,
+            String folderName,
+            long uid,
+            String subject,
+            String from,
+            Date sentDate,
+            String plainText
+    ) {}
+
+    public boolean isAccountConfigured(String accountId) {
+        if (accountId == null || accountId.isBlank()) return false;
+        return ACCOUNTS.stream()
+                .filter(a -> a.id.equalsIgnoreCase(accountId.trim()))
+                .findFirst()
+                .map(a -> {
+                    String pw = environment.getProperty(a.passwordVariable);
+                    return pw != null && !pw.isBlank();
+                })
+                .orElse(false);
+    }
+
+    public String getAccountEmail(String accountId) {
+        if (accountId == null || accountId.isBlank()) return "";
+        return ACCOUNTS.stream()
+                .filter(a -> a.id.equalsIgnoreCase(accountId.trim()))
+                .findFirst()
+                .map(AccountInfo::email)
+                .orElse("");
+    }
+
+    /**
+     * Belirtilen posta kutusunun INBOX ve Spam/Junk klasörlerindeki son mailleri tarar ve olası DMCA bildirimlerini döner.
+     */
+    public List<ScannedMailMessage> scanRecentDmcaCandidates(String accountId, int maxPerFolder) {
+        AccountInfo acc = resolveAccount(accountId, null);
+        List<ScannedMailMessage> candidates = new ArrayList<>();
+        Store store = null;
+        try {
+            store = openStore(acc);
+            List<Folder> targetFolders = new ArrayList<>();
+            Folder inbox = store.getFolder("INBOX");
+            if (inbox != null && inbox.exists()) {
+                targetFolders.add(inbox);
+            }
+            Folder spam = findSpamFolder(store);
+            if (spam != null && spam.exists() && !spam.getFullName().equalsIgnoreCase("INBOX")) {
+                targetFolders.add(spam);
+            }
+
+            int limit = Math.max(1, Math.min(maxPerFolder, 100));
+            for (Folder folder : targetFolders) {
+                try {
+                    if ((folder.getType() & Folder.HOLDS_MESSAGES) == 0) continue;
+                    folder.open(Folder.READ_ONLY);
+                    int total = folder.getMessageCount();
+                    if (total <= 0) {
+                        closeFolderSilently(folder);
+                        continue;
+                    }
+                    int start = Math.max(1, total - limit + 1);
+                    Message[] messages = folder.getMessages(start, total);
+                    FetchProfile fp = new FetchProfile();
+                    fp.add(FetchProfile.Item.ENVELOPE);
+                    if (folder instanceof UIDFolder) {
+                        fp.add(UIDFolder.FetchProfileItem.UID);
+                    }
+                    folder.fetch(messages, fp);
+
+                    for (int i = messages.length - 1; i >= 0; i--) {
+                        Message msg = messages[i];
+                        try {
+                            String subject = msg.getSubject() != null ? msg.getSubject() : "";
+                            String from = formatAddresses(msg.getFrom());
+                            String plainText = MailMessageContent.read(msg, true).plainText();
+                            if (looksLikeDmcaNotice(subject, from, plainText)) {
+                                long uid = (folder instanceof UIDFolder uf) ? uf.getUID(msg) : msg.getMessageNumber();
+                                Date date = msg.getSentDate() != null ? msg.getSentDate() : msg.getReceivedDate();
+                                candidates.add(new ScannedMailMessage(
+                                        acc.id, acc.email, folder.getFullName(), uid, subject, from, date, plainText));
+                            }
+                        } catch (Exception msgEx) {
+                            logger.debug("[{}] Mesaj taranırken atlandı: {}", acc.id, msgEx.getMessage());
+                        }
+                    }
+                } catch (Exception folderEx) {
+                    logger.warn("[{}] Klasör taranamadı ({}): {}", acc.id, folder.getFullName(), folderEx.getMessage());
+                } finally {
+                    closeFolderSilently(folder);
+                }
+            }
+        } catch (Exception e) {
+            throw new RuntimeException("Posta kutusu taranamadı (" + acc.email + "): " + e.getMessage(), e);
+        } finally {
+            closeStoreSilently(store);
+        }
+        return candidates;
+    }
+
+    private boolean looksLikeDmcaNotice(String subject, String from, String plainText) {
+        String combined = ((subject != null ? subject : "") + "\n"
+                + (from != null ? from : "") + "\n"
+                + (plainText != null ? plainText : "")).toLowerCase(Locale.ROOT);
+        return combined.contains("lumendatabase.org/notices/")
+                || combined.contains("wnc-594600")
+                || combined.contains("sc-noreply@google.com")
+                || combined.contains("g.co/legal")
+                || combined.contains("telif hakkıyla korunan içeriklerle ilgili")
+                || combined.contains("notice of removal from google search")
+                || (combined.contains("17 u.s.c.") && combined.contains("referans kimli"));
+    }
+
+    /**
+     * Belirtilen posta kutusunun IMAP ve SMTP kimlik doğrulama / bağlantı sağlığını test eder (e-posta göndermez).
+     */
+    public Map<String, Object> testMailboxHealth(String accountId) {
+        Map<String, Object> res = new LinkedHashMap<>();
+        AccountInfo acc = ACCOUNTS.stream()
+                .filter(a -> a.id.equalsIgnoreCase(accountId == null ? "" : accountId.trim()))
+                .findFirst()
+                .orElse(null);
+
+        if (acc == null) {
+            res.put("accountId", accountId);
+            res.put("configured", false);
+            res.put("imapOk", false);
+            res.put("smtpOk", false);
+            res.put("message", "Geçersiz posta kutusu anahtarı.");
+            return res;
+        }
+
+        res.put("accountId", acc.id);
+        res.put("email", acc.email);
+        res.put("passwordVar", acc.passwordVariable);
+
+        String pw = environment.getProperty(acc.passwordVariable);
+        if (pw == null || pw.isBlank()) {
+            res.put("configured", false);
+            res.put("imapOk", false);
+            res.put("smtpOk", false);
+            res.put("inboxCount", 0);
+            res.put("spamCount", 0);
+            res.put("message", acc.passwordVariable + " ortam değişkeni tanımlı değil.");
+            return res;
+        }
+        res.put("configured", true);
+
+        boolean imapOk = false;
+        int inboxCount = 0;
+        int spamCount = 0;
+        StringBuilder errMsg = new StringBuilder();
+        Store store = null;
+        try {
+            store = openStore(acc);
+            Folder inbox = store.getFolder("INBOX");
+            if (inbox != null && inbox.exists()) {
+                inbox.open(Folder.READ_ONLY);
+                inboxCount = inbox.getMessageCount();
+                closeFolderSilently(inbox);
+            }
+            Folder spam = findSpamFolder(store);
+            if (spam != null && spam.exists()) {
+                spam.open(Folder.READ_ONLY);
+                spamCount = spam.getMessageCount();
+                closeFolderSilently(spam);
+            }
+            imapOk = true;
+        } catch (Exception e) {
+            errMsg.append("IMAP hatası: ").append(e.getMessage());
+        } finally {
+            closeStoreSilently(store);
+        }
+
+        boolean smtpOk = false;
+        Transport transport = null;
+        try {
+            JavaMailSenderImpl sender = (JavaMailSenderImpl) createMailSenderForAccount(acc);
+            Session session = Session.getInstance(sender.getJavaMailProperties());
+            transport = session.getTransport("smtp");
+            transport.connect(MAIL_HOST, 587, acc.email, pw);
+            smtpOk = true;
+        } catch (Exception e) {
+            if (errMsg.length() > 0) errMsg.append(" | ");
+            errMsg.append("SMTP hatası: ").append(e.getMessage());
+        } finally {
+            if (transport != null && transport.isConnected()) {
+                try {
+                    transport.close();
+                } catch (Exception ignored) {}
+            }
+        }
+
+        res.put("imapOk", imapOk);
+        res.put("smtpOk", smtpOk);
+        res.put("inboxCount", inboxCount);
+        res.put("spamCount", spamCount);
+        res.put("message", (imapOk && smtpOk)
+                ? "IMAP ve SMTP bağlantısı sağlıklı."
+                : errMsg.toString());
+        return res;
+    }
+
     /**
      * Standart mail klasörlerini listeler ve okunmamış sayılarını döner
      */
@@ -415,6 +618,36 @@ public class AdminMailService {
 
         } catch (Exception e) {
             logger.error("[{}] E-posta gönderim hatası: {}", acc.id, e.getMessage(), e);
+            throw new RuntimeException("E-posta gönderilemedi: " + e.getMessage(), e);
+        }
+    }
+
+    public void sendSystemMail(String accountId, String to, String replyTo, String subject, String body) {
+        if (to == null || to.isBlank()) {
+            throw new IllegalArgumentException("Alıcı e-posta adresi boş olamaz.");
+        }
+        if (subject == null || subject.isBlank()) {
+            throw new IllegalArgumentException("E-posta konusu boş olamaz.");
+        }
+        AccountInfo acc = resolveAccount(accountId, null);
+        try {
+            JavaMailSender sender = createMailSenderForAccount(acc);
+            MimeMessage message = sender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
+            helper.setFrom(new InternetAddress(acc.email, acc.displayName));
+            helper.setTo(to.trim());
+            if (replyTo != null && !replyTo.isBlank()) {
+                helper.setReplyTo(replyTo.trim());
+            }
+            helper.setSubject(subject);
+            helper.setText(body != null ? body : "", false);
+            helper.setSentDate(new Date());
+
+            sender.send(message);
+            logger.info("[{}] Sistem e-postası gönderildi: Kime={}", acc.id, to);
+            saveToSentFolderSilently(acc, message);
+        } catch (Exception e) {
+            logger.error("[{}] Sistem e-postası gönderilemedi: {}", acc.id, e.getMessage(), e);
             throw new RuntimeException("E-posta gönderilemedi: " + e.getMessage(), e);
         }
     }

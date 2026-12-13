@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="stylesheet" href="/elements/variables.css">
-    <link rel="stylesheet" href="/panel/css/panel.css?v=16">
+    <link rel="stylesheet" href="/panel/css/panel.css?v=22">
     <script src="/homepage/js/devtools-protection.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
@@ -163,6 +163,10 @@
                 </a>
                 <a href="#banned-ips-section" class="nav-link" data-section="banned-ips-section">
                     <i class="fas fa-ban"></i> <span>Yasaklı IP'ler</span>
+                </a>
+                <a href="#dmca-section" class="nav-link" data-section="dmca-section" id="nav-dmca-section">
+                    <i class="fas fa-scale-balanced"></i> <span>Telif / DMCA</span>
+                    <span class="nav-badge" id="sidebar-dmca-pending-badge" style="display:none; background: #ef4444; color: #fff; font-weight: 700; border-radius: 20px; padding: 2px 7px; font-size: 0.7rem; margin-left: auto;">0</span>
                 </a>
             </nav>
 
@@ -3092,6 +3096,162 @@
                 </div>
             </section>
 
+            <!-- TELİF / DMCA İTİRAZ MERKEZİ SECTION -->
+            <section id="dmca-section" class="admin-section" style="display: none;">
+                <div class="card dmca-shell-card">
+                    <div class="card-header dmca-card-header">
+                        <div class="dmca-header-title-block">
+                            <h2>
+                                <i class="fas fa-scale-balanced"></i>
+                                Telif / DMCA İtiraz Merkezi
+                            </h2>
+                            <p class="dmca-subtitle">
+                                <code>telif@whodatidols.com</code> ve <code>telif@bldizi.com</code> bildirimleri taranır, itiraz metinleri <strong>taslak olarak hazırlanır</strong>. Onayınız olmadan hiçbir mail gönderilmez.
+                            </p>
+                        </div>
+                        <div class="dmca-header-actions">
+                            <button type="button" class="dmca-toolbar-btn dmca-toolbar-btn-primary" id="dmcaSyncBtn" onclick="window.syncDmcaMailboxes()">
+                                <i class="fas fa-rotate"></i> <span>Mail Kutularını Tara</span>
+                            </button>
+                            <button type="button" class="dmca-toolbar-btn" onclick="window.openDmcaImportModal()">
+                                <i class="fas fa-paste"></i> <span>Mail İçe Aktar</span>
+                            </button>
+                            <button type="button" class="dmca-toolbar-btn" onclick="window.openDmcaBulkAbuseModal()">
+                                <i class="fas fa-file-shield"></i> <span>Suistimal Raporu</span>
+                            </button>
+                            <button type="button" class="dmca-toolbar-btn" id="dmcaHealthBtn" onclick="window.runDmcaHealthCheck()">
+                                <i class="fas fa-stethoscope"></i> <span>Sistem Sağlığı</span>
+                            </button>
+                            <button type="button" class="dmca-toolbar-btn" onclick="window.openDmcaSettingsModal()">
+                                <i class="fas fa-sliders"></i> <span>Yasal Ayarlar</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="dmcaStatusBanner" class="dmca-status-banner">
+                        <div class="dmca-status-info">
+                            <i class="fas fa-shield-halved"></i>
+                            <span id="dmcaSyncStatusText">Mail kutusu durumu kontrol ediliyor...</span>
+                        </div>
+                        <div class="dmca-status-pills" id="dmcaReadinessPills"></div>
+                    </div>
+
+                    <div id="dmcaInlineNotice" class="dmca-inline-notice" style="display: none;"></div>
+
+                    <!-- Canlı Sistem Sağlığı Doğrulama Paneli -->
+                    <div id="dmcaHealthResultsPanel" class="dmca-health-panel" style="display: none;">
+                        <div class="dmca-health-header">
+                            <div style="display:flex; align-items:center; gap:10px;">
+                                <i class="fas fa-heart-pulse" style="color:var(--primary);"></i>
+                                <strong>Sistem Doğrulama Sonucu</strong>
+                                <span id="dmcaHealthOverallBadge" class="dmca-pill">-</span>
+                            </div>
+                            <button type="button" class="dmca-toolbar-btn dmca-toolbar-btn-sm" onclick="document.getElementById('dmcaHealthResultsPanel').style.display='none'">Kapat</button>
+                        </div>
+                        <div id="dmcaHealthChecksList" class="dmca-health-list"></div>
+                    </div>
+
+                    <div class="dmca-kpi-grid">
+                        <div class="dmca-kpi-card">
+                            <div class="dmca-kpi-icon"><i class="fas fa-inbox"></i></div>
+                            <div class="dmca-kpi-body">
+                                <div class="dmca-kpi-value" id="dmcaStatTotal">0</div>
+                                <div class="dmca-kpi-label">Toplam Bildirim</div>
+                            </div>
+                        </div>
+                        <div class="dmca-kpi-card dmca-kpi-warn">
+                            <div class="dmca-kpi-icon"><i class="fas fa-file-pen"></i></div>
+                            <div class="dmca-kpi-body">
+                                <div class="dmca-kpi-value" id="dmcaStatPending">0</div>
+                                <div class="dmca-kpi-label">Onay Bekleyen Taslak</div>
+                            </div>
+                        </div>
+                        <div class="dmca-kpi-card dmca-kpi-danger">
+                            <div class="dmca-kpi-icon"><i class="fas fa-robot"></i></div>
+                            <div class="dmca-kpi-body">
+                                <div class="dmca-kpi-value" id="dmcaStatFake">0</div>
+                                <div class="dmca-kpi-label">Sahte / Bot Şüphesi</div>
+                            </div>
+                        </div>
+                        <div class="dmca-kpi-card dmca-kpi-safe">
+                            <div class="dmca-kpi-icon"><i class="fas fa-shield-check"></i></div>
+                            <div class="dmca-kpi-body">
+                                <div class="dmca-kpi-value" id="dmcaStatSafePending">0</div>
+                                <div class="dmca-kpi-label">Güvenli İtiraz Hazır</div>
+                            </div>
+                        </div>
+                        <div class="dmca-kpi-card dmca-kpi-accent">
+                            <div class="dmca-kpi-icon"><i class="fas fa-hourglass-half"></i></div>
+                            <div class="dmca-kpi-body">
+                                <div class="dmca-kpi-value"><span id="dmcaStatAppealed">0</span> <small>(<span id="dmcaStatOverdue">0</span> doldu)</small></div>
+                                <div class="dmca-kpi-label">İtiraz Edildi / 14g</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="dmca-controls-row">
+                        <div class="dmca-view-tabs">
+                            <button type="button" class="dmca-view-tab active" id="dmcaTabApprovalBtn" onclick="window.switchDmcaViewTab('approval')">
+                                <i class="fas fa-list-check"></i> Onay Bekleyen Taslaklar
+                                <span class="dmca-tab-count" id="dmcaApprovalTabBadge">0</span>
+                            </button>
+                            <button type="button" class="dmca-view-tab" id="dmcaTabTableBtn" onclick="window.switchDmcaViewTab('table')">
+                                <i class="fas fa-table"></i> Tüm Kayıtlar &amp; Arşiv
+                            </button>
+                        </div>
+
+                        <div class="dmca-filter-bar">
+                            <div class="dmca-filter-group">
+                                <select id="dmcaSiteFilter" class="dmca-select" onchange="window.loadDmcaNotices()">
+                                    <option value="ALL">Tüm Siteler (Ortak DB)</option>
+                                    <option value="whodatidols">Who Dat Idols</option>
+                                    <option value="bldizi">BL Dizi</option>
+                                </select>
+                                <select id="dmcaStatusFilter" class="dmca-select" onchange="window.loadDmcaNotices()" style="display: none;">
+                                    <option value="ALL">Tüm Durumlar</option>
+                                    <option value="PENDING_APPROVAL">Onay Bekleyenler</option>
+                                    <option value="FAKE_FLAGGED">Sahte Tespit Edilenler</option>
+                                    <option value="APPEALED">İtiraz Edildi (14 İş Günü Aktif)</option>
+                                    <option value="OVERDUE">14 İş Günü Dolanlar</option>
+                                    <option value="ABUSE_REPORTED">Suistimal Raporlandı</option>
+                                    <option value="REINSTATED">Geri Eklendi</option>
+                                    <option value="IGNORED">Yoksayıldı</option>
+                                </select>
+                            </div>
+                            <div class="dmca-search-wrap">
+                                <i class="fas fa-search"></i>
+                                <input type="text" id="dmcaSearchInput" placeholder="URL, Referans ID, Lumen ID veya hak sahibi ara..." oninput="window.handleDmcaSearchInput()">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 1. ONAY BEKLEYEN TASLAKLAR KUYRUĞU -->
+                    <div id="dmcaApprovalQueueWrap" class="dmca-approval-queue">
+                        <div style="text-align:center; padding:30px; color:rgba(255,255,255,0.45);">Yükleniyor...</div>
+                    </div>
+
+                    <!-- 2. TÜM KAYITLAR TABLOSU -->
+                    <div id="dmcaTableWrap" class="table-container" style="display: none;">
+                        <table class="admin-table" id="dmcaTable">
+                            <thead>
+                                <tr>
+                                    <th style="width: 36px;"><input type="checkbox" id="dmcaSelectAll" onchange="window.toggleDmcaSelectAll(this)"></th>
+                                    <th>Site &amp; Tarih</th>
+                                    <th>Telif Gelen URL &amp; Risk</th>
+                                    <th>LumenDB &amp; Referans ID</th>
+                                    <th>Hak Sahibi &amp; Sahte Skoru</th>
+                                    <th>Durum &amp; 14 Gün Sayacı</th>
+                                    <th style="width: 210px;">İşlemler</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dmcaTableBody">
+                                <tr><td colspan="7" style="text-align:center; padding: 30px; color: rgba(255,255,255,0.45);">Yükleniyor...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
         </main>
     </div>
 
@@ -3179,6 +3339,55 @@
                     style="padding: 8px 20px; border-radius: 6px; border: none; cursor: pointer; background: rgba(255,255,255,0.1); color: #fff;">İptal</button>
                 <button type="button" id="confirmBanBtn" class="btn btn-danger"
                     style="padding: 8px 20px; border-radius: 6px; border: none; cursor: pointer; background: #dc3545; color: #fff;">Yasakla</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- User Badges Management Modal -->
+    <div id="userBadgesModal" class="modal">
+        <div class="modal-content user-badges-modal-content">
+            <div class="modal-header user-badges-modal-header">
+                <div class="ubm-title-group">
+                    <div class="ubm-title-icon">
+                        <i class="fas fa-trophy"></i>
+                    </div>
+                    <div>
+                        <h2>Kullanıcı Rozet Yönetimi</h2>
+                        <span class="ubm-subtitle" id="userBadgesModalSubtitle">Üyenin rozet ve başarımlarını yönetin</span>
+                    </div>
+                </div>
+                <button type="button" class="close-modal" id="closeUserBadgesModalBtn" onclick="window.closeUserBadgesModal()" aria-label="Kapat">&times;</button>
+            </div>
+
+            <div class="modal-body ubm-body">
+                <div id="userBadgesModalHero" class="ubm-user-hero"></div>
+                <div id="userBadgesModalNotice" class="ubm-notice" style="display: none;"></div>
+
+                <div class="ubm-controls-bar">
+                    <div class="ubm-status-tabs" id="userBadgeStatusTabs">
+                        <button type="button" class="ubm-status-tab active" data-status="ALL">Tümü</button>
+                        <button type="button" class="ubm-status-tab" data-status="UNLOCKED">Kazanılan</button>
+                        <button type="button" class="ubm-status-tab" data-status="LOCKED">Kilitli</button>
+                        <button type="button" class="ubm-status-tab" data-status="REVOKED">Kaldırılan</button>
+                    </div>
+                    <div class="ubm-filter-inputs">
+                        <div class="ubm-search-box">
+                            <i class="fas fa-search"></i>
+                            <input type="text" id="userBadgeFilterText" placeholder="Rozet ara...">
+                        </div>
+                        <select id="userBadgeFilterCategory" class="ubm-select">
+                            <option value="ALL">Tüm Kategoriler</option>
+                            <option value="GENEL">Genel</option>
+                            <option value="IZLEME">İzleme</option>
+                            <option value="TOPLULUK">Topluluk</option>
+                            <option value="KESIF">Keşif</option>
+                            <option value="GIZEM">Gizem</option>
+                            <option value="OZEL">Özel</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="userBadgesModalGrid" class="ubm-badges-grid"></div>
             </div>
         </div>
     </div>
@@ -3434,7 +3643,220 @@
         </div>
     </div>
 
-    <script src="/panel/js/panel.js?v=16"></script>
+    <!-- DMCA MAİL YAPIŞTIR / İÇE AKTAR MODALI -->
+    <div id="dmcaImportModal" class="modal">
+        <div class="modal-content dmca-modal-content">
+            <div class="modal-header">
+                <h3><i class="fas fa-paste" style="color: #00f0ff;"></i> DMCA E-Postası Yapıştır &amp; Ayrıştır</h3>
+                <button type="button" class="close-modal" onclick="window.closeDmcaImportModal()">&times;</button>
+            </div>
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:14px;">
+                <p style="font-size:0.84rem; color:rgba(255,255,255,0.68); margin:0;">
+                    Google Search Console'dan gelen bir veya birden fazla telif bildirim e-postasının tamamını aşağıya yapıştırın. URL'ler, LumenDB bağlantıları, Referans ID'leri ve sahte bildirim göstergeleri otomatik ayrıştırılır.
+                </p>
+                <div class="form-group" style="margin:0;">
+                    <label for="dmcaImportSiteSelect">Varsayılan Site (URL'de alan adı yoksa)</label>
+                    <select id="dmcaImportSiteSelect" class="dmca-select" style="width:100%;">
+                        <option value="whodatidols">Who Dat Idols (whodatidols.com)</option>
+                        <option value="bldizi">BL Dizi (bldizi.com)</option>
+                    </select>
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label for="dmcaImportTextarea">E-posta Ham Metni (Tekli veya Toplu)</label>
+                    <textarea id="dmcaImportTextarea" rows="11" class="dmca-textarea" placeholder="Telif hakkıyla korunan içeriklerle ilgili Google'dan bildirim..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer dmca-modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="window.closeDmcaImportModal()">Vazgeç</button>
+                <button type="button" class="btn btn-primary" id="dmcaImportSubmitBtn" onclick="window.submitDmcaImport()">
+                    <i class="fas fa-wand-magic-sparkles"></i> Ayrıştır ve Kaydet
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- DMCA İTİRAZ / KARŞI BİLDİRİM MODALI -->
+    <div id="dmcaAppealModal" class="modal">
+        <div class="modal-content dmca-modal-content dmca-modal-wide">
+            <div class="modal-header">
+                <h3><i class="fas fa-gavel" style="color: #00f0ff;"></i> DMCA İtiraz &amp; Detay Paneli</h3>
+                <button type="button" class="close-modal" onclick="window.closeDmcaAppealModal()">&times;</button>
+            </div>
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:16px; max-height: 76vh; overflow-y: auto; padding-right: 4px;">
+                <div id="dmcaAppealRiskAlert" class="dmca-risk-alert"></div>
+
+                <div class="dmca-detail-grid">
+                    <div class="dmca-detail-item">
+                        <span class="dmca-detail-label">Telif Gelen URL</span>
+                        <a id="dmcaModalUrl" href="#" target="_blank" rel="noopener noreferrer" class="dmca-detail-link">-</a>
+                    </div>
+                    <div class="dmca-detail-item">
+                        <span class="dmca-detail-label">Google Referans ID</span>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <code id="dmcaModalRefId" class="dmca-code-pill">-</code>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="window.copyDmcaRefId()"><i class="fas fa-copy"></i></button>
+                        </div>
+                    </div>
+                    <div class="dmca-detail-item">
+                        <span class="dmca-detail-label">LumenDB Kaydı</span>
+                        <a id="dmcaModalLumen" href="#" target="_blank" rel="noopener noreferrer" class="dmca-detail-link">-</a>
+                    </div>
+                    <div class="dmca-detail-item">
+                        <span class="dmca-detail-label">İddia Edilen Hak Sahibi &amp; Sahte Puanı</span>
+                        <div id="dmcaModalClaimant">-</div>
+                    </div>
+                </div>
+
+                <div class="dmca-box">
+                    <div class="dmca-box-title"><i class="fas fa-quote-left"></i> Şikayet Açıklaması &amp; Sahte Tespit Nedenleri</div>
+                    <div id="dmcaModalDescription" class="dmca-desc-text">-</div>
+                    <div id="dmcaModalFakeReasons" class="dmca-reasons-text">-</div>
+                </div>
+
+                <!-- Seçenek A: Google Web Formu -->
+                <div class="dmca-box dmca-box-cyan">
+                    <div class="dmca-box-header">
+                        <div class="dmca-box-title"><i class="fas fa-window-maximize"></i> Seçenek 1: Google Web Formu ile İtiraz (g.co/legal)</div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="window.copyDmcaWebDefenseAndOpen()">
+                                <i class="fas fa-arrow-up-right-from-square"></i> Savunmayı Kopyala &amp; Formu Aç
+                            </button>
+                            <button type="button" class="btn btn-primary btn-sm" id="dmcaMarkWebAppealedBtn" onclick="window.markDmcaWebAppealed()">
+                                <i class="fas fa-check"></i> Web Formuyla İtiraz Edildi (14 Gün Başlat)
+                            </button>
+                        </div>
+                    </div>
+                    <textarea id="dmcaWebDefenseText" rows="6" class="dmca-textarea"></textarea>
+                </div>
+
+                <!-- Seçenek B: Doğrudan 512(g) E-Posta İtirazı -->
+                <div class="dmca-box dmca-box-emerald">
+                    <div class="dmca-box-header">
+                        <div class="dmca-box-title"><i class="fas fa-paper-plane"></i> Seçenek 2: Otomatik SMTP İtirazı (dmca-agent@google.com - 17 U.S.C. § 512(g))</div>
+                        <button type="button" class="btn btn-primary btn-sm" id="dmcaSendEmailBtn" onclick="window.sendDmcaEmailAppeal()">
+                            <i class="fas fa-envelope-circle-check"></i> Mail ile 512(g) Karşı Bildirim Gönder
+                        </button>
+                    </div>
+                    <div id="dmcaEmailLegalNotice" class="dmca-legal-hint"></div>
+                    <label id="dmcaSensitiveConfirmWrap" class="dmca-sensitive-check" style="display:none;">
+                        <input type="checkbox" id="dmcaSensitiveConfirmCheckbox">
+                        <span>Bu URL'nin bir <strong>video/bölüm sayfası</strong> olduğunu biliyorum ve 512(g) karşı bildirimi gönderildiğinde yasal iletişim bilgilerimin karşı tarafa iletilebileceğini onaylıyorum.</span>
+                    </label>
+                    <textarea id="dmcaEmailBodyText" rows="8" class="dmca-textarea"></textarea>
+                </div>
+
+                <!-- Durum & Not Güncelleme -->
+                <div class="dmca-box">
+                    <div class="dmca-box-title"><i class="fas fa-note-sticky"></i> Durum &amp; Notlar</div>
+                    <div style="display:grid; grid-template-columns: 220px 1fr; gap:12px; align-items:start;">
+                        <select id="dmcaModalStatusSelect" class="dmca-select">
+                            <option value="NEW">Yeni</option>
+                            <option value="FAKE_FLAGGED">Sahte İşaretli</option>
+                            <option value="APPEALED">İtiraz Edildi</option>
+                            <option value="ABUSE_REPORTED">Suistimal Raporlandı</option>
+                            <option value="REINSTATED">Google'a Geri Eklendi</option>
+                            <option value="IGNORED">Yoksayıldı</option>
+                        </select>
+                        <textarea id="dmcaModalNotesText" rows="2" class="dmca-textarea" placeholder="İç takip notu ekleyebilirsiniz..."></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer dmca-modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="window.closeDmcaAppealModal()">Kapat</button>
+                <button type="button" class="btn btn-primary" onclick="window.saveDmcaModalStatus()">
+                    <i class="fas fa-floppy-disk"></i> Durum &amp; Notları Kaydet
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOPLU SUİSTİMAL RAPORU MODALI -->
+    <div id="dmcaAbuseModal" class="modal">
+        <div class="modal-content dmca-modal-content">
+            <div class="modal-header">
+                <h3><i class="fas fa-file-shield" style="color: #f59e0b;"></i> Toplu Sahte DMCA Suistimal Raporu</h3>
+                <button type="button" class="close-modal" onclick="window.closeDmcaAbuseModal()">&times;</button>
+            </div>
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+                <p style="font-size:0.84rem; color:rgba(255,255,255,0.68); margin:0;">
+                    Seçili (veya bekleyen) sahte bildirimler Google Search Central Topluluğu / Legal Misuse ekibine sunulmak üzere tek bir İngilizce rapor halinde derlendi (<strong id="dmcaAbuseCount">0</strong> kayıt).
+                </p>
+                <textarea id="dmcaAbuseReportText" rows="13" class="dmca-textarea"></textarea>
+            </div>
+            <div class="modal-footer dmca-modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="window.closeDmcaAbuseModal()">Kapat</button>
+                <button type="button" class="btn btn-secondary" onclick="window.copyDmcaAbuseReport(false)">
+                    <i class="fas fa-copy"></i> Raporu Kopyala
+                </button>
+                <button type="button" class="btn btn-primary" onclick="window.copyDmcaAbuseReport(true)">
+                    <i class="fas fa-check-double"></i> Kopyala &amp; "Suistimal Raporlandı" İşaretle
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- YASAL BİLGİLER & OTOMASYON AYARLARI MODALI -->
+    <div id="dmcaSettingsModal" class="modal">
+        <div class="modal-content dmca-modal-content">
+            <div class="modal-header">
+                <h3><i class="fas fa-sliders" style="color: #10b981;"></i> 512(g) Yasal Profil &amp; Otomasyon Ayarları</h3>
+                <button type="button" class="close-modal" onclick="window.closeDmcaSettingsModal()">&times;</button>
+            </div>
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:12px; max-height:74vh; overflow-y:auto;">
+                <p style="font-size:0.82rem; color:rgba(255,255,255,0.65); margin:0;">
+                    Google'a <code>dmca-agent@google.com</code> üzerinden 17 U.S.C. § 512(g)(3) karşı bildirimi göndermek için bu alanların doldurulması yasal zorunluluktur. Bu bilgiler yalnızca e-posta karşı bildiriminde kullanılır.
+                </p>
+                <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 12px; margin: 0;">
+                    <div class="form-group" style="margin:0;">
+                        <label for="dmcaSetFullName">Ad Soyad / Temsilci *</label>
+                        <input type="text" id="dmcaSetFullName" class="dmca-input" placeholder="Ad Soyad veya Kurum">
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label for="dmcaSetTitle">Ünvan / Sıfat</label>
+                        <input type="text" id="dmcaSetTitle" class="dmca-input" placeholder="Site Owner / Authorized Agent">
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label for="dmcaSetPhone">Telefon *</label>
+                        <input type="text" id="dmcaSetPhone" class="dmca-input" placeholder="+90 5XX XXX XX XX">
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label for="dmcaSetEmail">Yanıt E-Posta Adresi</label>
+                        <input type="email" id="dmcaSetEmail" class="dmca-input" placeholder="telif@whodatidols.com">
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label for="dmcaSetCountry">Ülke</label>
+                        <input type="text" id="dmcaSetCountry" class="dmca-input" placeholder="Turkey">
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label for="dmcaSetSignature">Elektronik İmza *</label>
+                        <input type="text" id="dmcaSetSignature" class="dmca-input" placeholder="/s/ Ad Soyad">
+                    </div>
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label for="dmcaSetAddress">Fiziksel Tebligat Adresi *</label>
+                    <input type="text" id="dmcaSetAddress" class="dmca-input" placeholder="Mahalle, Sokak, No, İlçe / İl, Posta Kodu, Ülke">
+                </div>
+
+                <div class="dmca-box" style="margin-top:4px;">
+                    <label class="dmca-sensitive-check" style="margin:0 0 10px 0;">
+                        <input type="checkbox" id="dmcaSetAutoSync">
+                        <span><strong>Otomatik Mail Taraması &amp; Taslak Hazırlama:</strong> Her 10 dakikada bir <code>telif@whodatidols.com</code> ve <code>telif@bldizi.com</code> kutularını tara, sahte skoru hesapla ve <strong>itiraz metinlerini taslak olarak hazırla</strong>.</span>
+                    </label>
+                    <div class="dmca-risk-alert safe" style="margin:0; font-size:0.8rem;">
+                        <i class="fas fa-lock"></i> <strong>Onay Kilidi Aktif:</strong> Hiçbir itiraz metni sizin açık onayınız ("Onayla &amp; Mail ile Gönder" veya "Web Formuyla İtiraz Edildi") olmadan Google'a gönderilmez.
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer dmca-modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="window.closeDmcaSettingsModal()">Vazgeç</button>
+                <button type="button" class="btn btn-primary" onclick="window.saveDmcaSettings()">
+                    <i class="fas fa-save"></i> Ayarları Kaydet &amp; Taslakları Güncelle
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/panel/js/panel.js?v=21"></script>
 </body>
 
 </html>

@@ -193,6 +193,8 @@
     color: var(--primary-color);
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
 }
 
 .user-nickname {
@@ -652,4 +654,26 @@
 .developer-badge:hover {
     transform: translateY(-1px) scale(1.05);
     filter: brightness(1.1);
+}
+
+.comment-showcase-badge {
+    --badge-color: #1ed760;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--badge-color, #1ed760) 16%, rgba(14, 15, 22, 0.9));
+    border: 1px solid color-mix(in srgb, var(--badge-color, #1ed760) 55%, transparent);
+    color: var(--badge-color, #1ed760);
+    font-size: 11px;
+    text-decoration: none;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    flex-shrink: 0;
+}
+
+.comment-showcase-badge:hover {
+    transform: scale(1.14);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--badge-color, #1ed760) 45%, transparent);
 }

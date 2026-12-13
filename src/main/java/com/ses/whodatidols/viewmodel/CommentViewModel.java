@@ -14,6 +14,7 @@ public class CommentViewModel {
     private boolean author;
     private boolean verified;
     private java.util.List<CommentViewModel> replies;
+    private java.util.List<java.util.Map<String, Object>> badges;
 
     public java.util.UUID getId() {
         return id;
@@ -161,5 +162,13 @@ public class CommentViewModel {
 
     public void setVerified(boolean verified) {
         this.verified = verified;
+    }
+
+    public java.util.List<java.util.Map<String, Object>> getBadges() {
+        return badges;
+    }
+
+    public void setBadges(java.util.List<java.util.Map<String, Object>> badges) {
+        this.badges = badges;
     }
 }

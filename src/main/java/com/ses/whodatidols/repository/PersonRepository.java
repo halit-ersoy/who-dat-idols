@@ -363,48 +363,69 @@ public class PersonRepository {
     public Optional<Person> findById(UUID id) {
         if (id == null) return Optional.empty();
         ensureSchema();
-        String sql = "SELECT ID, nickname, name, surname, email, password, isBanned, banReason, role, allowMessages, isVerified FROM [WhoDatIdols].[dbo].[Person] WHERE ID = ?";
+        String sql = "SELECT ID, nickname, name, surname, email, password, isBanned, banReason, role, allowMessages, isVerified, bio, createdAt, showWatchHistory, showLists, showComments, showRequests, isProfilePublic, avatarFrame, profileTitle FROM [WhoDatIdols].[dbo].[Person] WHERE ID = ?";
         return jdbcTemplate.query(sql, (rs) -> {
             if (rs.next()) {
-                Person p = new Person();
-                p.setId(UUID.fromString(rs.getString("ID")));
-                p.setNickname(rs.getString("nickname"));
-                p.setName(rs.getString("name"));
-                p.setSurname(rs.getString("surname"));
-                p.setEmail(rs.getString("email"));
-                p.setPassword(rs.getString("password"));
-                p.setBanned(rs.getBoolean("isBanned"));
-                p.setBanReason(rs.getString("banReason"));
-                p.setRole(rs.getString("role"));
-                p.setAllowMessages(rs.getBoolean("allowMessages"));
-                p.setVerified(rs.getBoolean("isVerified"));
-                return Optional.of(p);
+                return Optional.of(mapFullPerson(rs));
             }
             return Optional.empty();
         }, id.toString());
     }
 
-    public Optional<Person> findByNicknameOrEmail(String usernameOrEmail) {
+    public Optional<Person> findByNickname(String nickname) {
+        if (nickname == null || nickname.isBlank()) return Optional.empty();
         ensureSchema();
-        String sql = "SELECT ID, nickname, name, surname, email, password, isBanned, banReason, role, allowMessages, isVerified FROM [WhoDatIdols].[dbo].[Person] WHERE nickname = ? OR email = ?";
+        String sql = "SELECT ID, nickname, name, surname, email, password, isBanned, banReason, role, allowMessages, isVerified, bio, createdAt, showWatchHistory, showLists, showComments, showRequests, isProfilePublic, avatarFrame, profileTitle FROM [WhoDatIdols].[dbo].[Person] WHERE nickname = ?";
         return jdbcTemplate.query(sql, (rs) -> {
             if (rs.next()) {
-                Person p = new Person();
-                p.setId(UUID.fromString(rs.getString("ID")));
-                p.setNickname(rs.getString("nickname"));
-                p.setName(rs.getString("name"));
-                p.setSurname(rs.getString("surname"));
-                p.setEmail(rs.getString("email"));
-                p.setPassword(rs.getString("password"));
-                p.setBanned(rs.getBoolean("isBanned"));
-                p.setBanReason(rs.getString("banReason"));
-                p.setRole(rs.getString("role"));
-                p.setAllowMessages(rs.getBoolean("allowMessages"));
-                p.setVerified(rs.getBoolean("isVerified"));
-                return Optional.of(p);
+                return Optional.of(mapFullPerson(rs));
+            }
+            return Optional.empty();
+        }, nickname.trim());
+    }
+
+    public Optional<Person> findByNicknameOrEmail(String usernameOrEmail) {
+        ensureSchema();
+        String sql = "SELECT ID, nickname, name, surname, email, password, isBanned, banReason, role, allowMessages, isVerified, bio, createdAt, showWatchHistory, showLists, showComments, showRequests, isProfilePublic, avatarFrame, profileTitle FROM [WhoDatIdols].[dbo].[Person] WHERE nickname = ? OR email = ?";
+        return jdbcTemplate.query(sql, (rs) -> {
+            if (rs.next()) {
+                return Optional.of(mapFullPerson(rs));
             }
             return Optional.empty();
         }, usernameOrEmail, usernameOrEmail);
+    }
+
+    private Person mapFullPerson(java.sql.ResultSet rs) throws java.sql.SQLException {
+        Person p = new Person();
+        p.setId(UUID.fromString(rs.getString("ID")));
+        p.setNickname(rs.getString("nickname"));
+        p.setName(rs.getString("name"));
+        p.setSurname(rs.getString("surname"));
+        p.setEmail(rs.getString("email"));
+        p.setPassword(rs.getString("password"));
+        p.setBanned(rs.getBoolean("isBanned"));
+        p.setBanReason(rs.getString("banReason"));
+        p.setRole(rs.getString("role"));
+        p.setAllowMessages(rs.getBoolean("allowMessages"));
+        p.setVerified(rs.getBoolean("isVerified"));
+        p.setBio(rs.getString("bio"));
+        java.sql.Timestamp createdTs = rs.getTimestamp("createdAt");
+        if (createdTs != null) {
+            p.setCreatedAt(createdTs.toInstant());
+        }
+        Object histObj = rs.getObject("showWatchHistory");
+        p.setShowWatchHistory(histObj == null || rs.getBoolean("showWatchHistory"));
+        Object listsObj = rs.getObject("showLists");
+        p.setShowLists(listsObj == null || rs.getBoolean("showLists"));
+        Object commentsObj = rs.getObject("showComments");
+        p.setShowComments(commentsObj == null || rs.getBoolean("showComments"));
+        Object reqObj = rs.getObject("showRequests");
+        p.setShowRequests(reqObj == null || rs.getBoolean("showRequests"));
+        Object pubObj = rs.getObject("isProfilePublic");
+        p.setProfilePublic(pubObj == null || rs.getBoolean("isProfilePublic"));
+        p.setAvatarFrame(rs.getString("avatarFrame"));
+        p.setProfileTitle(rs.getString("profileTitle"));
+        return p;
     }
 
     @SuppressWarnings("unchecked")
@@ -484,7 +505,7 @@ public class PersonRepository {
         ensureSchema();
         UUID cookieUuid = UUID.fromString(cookie);
         String sql = """
-            SELECT TOP 1 P.ID, P.nickname, P.name, P.surname, P.email, P.isBanned, P.banReason, P.role, P.allowMessages, P.isVerified 
+            SELECT TOP 1 P.ID, P.nickname, P.name, P.surname, P.email, P.isBanned, P.banReason, P.role, P.allowMessages, P.isVerified, P.bio, P.createdAt, P.showWatchHistory, P.showLists, P.showComments, P.showRequests, P.isProfilePublic, P.avatarFrame, P.profileTitle 
             FROM [WhoDatIdols].[dbo].[Person] P 
             WHERE P.cookie = ? OR EXISTS (\n                SELECT 1 FROM [WhoDatIdols].[dbo].[UserSession] US \n                WHERE US.UserId = P.ID AND US.Token = ?\n            )
         """;
@@ -684,6 +705,24 @@ public class PersonRepository {
                     "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'allowMessages') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD allowMessages BIT DEFAULT 1");
             executeSqlWithRetry(
                     "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'isVerified') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD isVerified BIT DEFAULT 0");
+            executeSqlWithRetry(
+                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'bio') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD bio NVARCHAR(500) NULL");
+            executeSqlWithRetry(
+                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'createdAt') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD createdAt DATETIME DEFAULT GETDATE()");
+            executeSqlWithRetry(
+                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'showWatchHistory') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD showWatchHistory BIT DEFAULT 1");
+            executeSqlWithRetry(
+                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'showLists') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD showLists BIT DEFAULT 1");
+            executeSqlWithRetry(
+                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'showComments') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD showComments BIT DEFAULT 1");
+            executeSqlWithRetry(
+                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'showRequests') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD showRequests BIT DEFAULT 1");
+            executeSqlWithRetry(
+                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'isProfilePublic') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD isProfilePublic BIT DEFAULT 1");
+            executeSqlWithRetry(
+                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'avatarFrame') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD avatarFrame NVARCHAR(64) NULL");
+            executeSqlWithRetry(
+                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'profileTitle') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD profileTitle NVARCHAR(64) NULL");
 
             // UserSession table
             executeSqlWithRetry("""
@@ -881,6 +920,12 @@ public class PersonRepository {
             executeSqlWithRetry("UPDATE [WhoDatIdols].[dbo].[Person] SET isBanned = 0 WHERE isBanned IS NULL");
             executeSqlWithRetry("UPDATE [WhoDatIdols].[dbo].[Person] SET role = 'USER' WHERE role IS NULL");
             executeSqlWithRetry("UPDATE [WhoDatIdols].[dbo].[Person] SET isVerified = 0 WHERE isVerified IS NULL");
+            executeSqlWithRetry("UPDATE [WhoDatIdols].[dbo].[Person] SET createdAt = GETDATE() WHERE createdAt IS NULL");
+            executeSqlWithRetry("UPDATE [WhoDatIdols].[dbo].[Person] SET showWatchHistory = 1 WHERE showWatchHistory IS NULL");
+            executeSqlWithRetry("UPDATE [WhoDatIdols].[dbo].[Person] SET showLists = 1 WHERE showLists IS NULL");
+            executeSqlWithRetry("UPDATE [WhoDatIdols].[dbo].[Person] SET showComments = 1 WHERE showComments IS NULL");
+            executeSqlWithRetry("UPDATE [WhoDatIdols].[dbo].[Person] SET showRequests = 1 WHERE showRequests IS NULL");
+            executeSqlWithRetry("UPDATE [WhoDatIdols].[dbo].[Person] SET isProfilePublic = 1 WHERE isProfilePublic IS NULL");
             schemaEnsured = true;
         } catch (Exception e) {
             System.err.println("PersonRepository ensureSchema error: " + e.getMessage());
@@ -927,6 +972,26 @@ public class PersonRepository {
         ensureSchema();
         String sql = "UPDATE [WhoDatIdols].[dbo].[Person] SET allowMessages = ? WHERE ID = [dbo].[ResolveUserIdByCookie](?)";
         jdbcTemplate.update(sql, allow ? 1 : 0, UUID.fromString(cookie));
+    }
+
+    public void updateBio(UUID userId, String bio) {
+        ensureSchema();
+        String sql = "UPDATE [WhoDatIdols].[dbo].[Person] SET bio = ? WHERE ID = ?";
+        jdbcTemplate.update(sql, bio, userId.toString());
+    }
+
+    public void updatePrivacySettings(UUID userId, boolean isProfilePublic, boolean showWatchHistory, boolean showLists,
+            boolean showComments, boolean showRequests) {
+        ensureSchema();
+        String sql = "UPDATE [WhoDatIdols].[dbo].[Person] SET isProfilePublic = ?, showWatchHistory = ?, showLists = ?, showComments = ?, showRequests = ? WHERE ID = ?";
+        jdbcTemplate.update(sql, isProfilePublic ? 1 : 0, showWatchHistory ? 1 : 0, showLists ? 1 : 0,
+                showComments ? 1 : 0, showRequests ? 1 : 0, userId.toString());
+    }
+
+    public void updateCosmetics(UUID userId, String avatarFrame, String profileTitle) {
+        ensureSchema();
+        String sql = "UPDATE [WhoDatIdols].[dbo].[Person] SET avatarFrame = ?, profileTitle = ? WHERE ID = ?";
+        jdbcTemplate.update(sql, avatarFrame, profileTitle, userId.toString());
     }
 
     public List<Person> searchUsersForMessaging(String query, String excludeNickname) {

@@ -1,6 +1,7 @@
 package com.ses.whodatidols.controller;
 
 import com.ses.whodatidols.repository.WatchHistoryRepository;
+import com.ses.whodatidols.service.BadgeService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
@@ -16,10 +17,12 @@ public class WatchHistoryController {
 
     private final WatchHistoryRepository watchHistoryRepository;
     private final JdbcTemplate jdbcTemplate;
+    private final BadgeService badgeService;
 
-    public WatchHistoryController(WatchHistoryRepository watchHistoryRepository, JdbcTemplate jdbcTemplate) {
+    public WatchHistoryController(WatchHistoryRepository watchHistoryRepository, JdbcTemplate jdbcTemplate, BadgeService badgeService) {
         this.watchHistoryRepository = watchHistoryRepository;
         this.jdbcTemplate = jdbcTemplate;
+        this.badgeService = badgeService;
     }
 
     private UUID resolveUserId(String cookie) {
@@ -68,7 +71,8 @@ public class WatchHistoryController {
         }
 
         watchHistoryRepository.recordWatch(userId, contentId);
-        return ResponseEntity.ok(Map.of("success", true));
+        List<Map<String, Object>> newlyUnlocked = badgeService.recordEpisodeOrMovieWatchAndEvaluate(userId, contentId);
+        return ResponseEntity.ok(Map.of("success", true, "newlyUnlocked", newlyUnlocked));
     }
 
     @DeleteMapping("/{id}")

@@ -104,6 +104,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 fetchSecurityViolations();
             } else if (targetId === 'banned-ips-section') {
                 fetchBannedIps();
+            } else if (targetId === 'dmca-section') {
+                if (typeof window.loadDmcaNotices === 'function') window.loadDmcaNotices();
             } else if (targetId === 'messages-monitoring-section') {
                 fetchAdminConversations();
             } else if (targetId === 'user-reports-section') {
@@ -5238,6 +5240,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         <td style="max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${banReasonDisplay}">${banReasonDisplay}</td>
                         <td>
                             <div class="action-btn-group">
+                                <button class="action-btn-premium" style="background: rgba(255, 215, 64, 0.14); color: #ffd740; border: 1px solid rgba(255, 215, 64, 0.35);" onclick="openUserBadgesInAdmin('${user.id}')" title="Rozetleri Yönet"><i class="fas fa-trophy"></i></button>
                                 ${isBanned ?
                             `<button class="action-btn-premium btn-unban" onclick="toggleUserBan('${user.id}', false, '')" title="Yasağı Kaldır"><i class="fas fa-undo"></i></button>` :
                             `<button class="action-btn-premium btn-ban" onclick="openBanModal('${user.id}', '${nicknameDisplay.replace(/'/g, "\\'")}')" title="Yasakla"><i class="fas fa-ban"></i></button>`
@@ -9346,4 +9349,1278 @@ document.addEventListener('DOMContentLoaded', function () {
         if (modal) modal.style.display = 'none';
     };
 
+    /* ============================================================
+     * TELİF / DMCA İTİRAZ MERKEZİ (ONAY KUYRUĞU + SAĞLIK TESTİ)
+     * ============================================================ */
+    let dmcaNoticesCache = [];
+    let dmcaSettingsCache = {};
+    let currentDmcaAppealId = null;
+    let dmcaSearchTimer = null;
+    let dmcaCurrentViewTab = 'approval'; // 'approval' | 'table'
+
+    function updateDmcaSidebarBadge(pendingCount) {
+        const badge = document.getElementById('sidebar-dmca-pending-badge');
+        if (!badge) return;
+        const count = Number(pendingCount || 0);
+        if (count > 0) {
+            badge.textContent = count > 99 ? '99+' : String(count);
+            badge.style.display = 'inline-block';
+        } else {
+            badge.style.display = 'none';
+        }
+    }
+
+    function dmcaStatusBadgeHtml(notice) {
+        const st = (notice.status || 'NEW').toUpperCase();
+        if (st === 'REINSTATED') {
+            return '<span class="dmca-pill ok"><i class="fas fa-circle-check"></i> Geri Eklendi</span>';
+        }
+        if (st === 'APPEALED') {
+            const rem = notice.remainingBusinessDays;
+            if (notice.deadlineExpired) {
+                return '<span class="dmca-pill danger"><i class="fas fa-hourglass-end"></i> 14 İş Günü Doldu!</span>';
+            }
+            const dayTxt = (rem !== null && rem !== undefined) ? ` (${rem} iş günü kaldı)` : '';
+            const methodTxt = notice.appealMethod === 'EMAIL_DMCA_AGENT' ? 'Mail 512g' : 'Web Form';
+            return `<span class="dmca-pill cyan"><i class="fas fa-hourglass-half"></i> İtiraz Edildi [${methodTxt}]${dayTxt}</span>`;
+        }
+        if (st === 'ABUSE_REPORTED') {
+            return '<span class="dmca-pill warn"><i class="fas fa-file-shield"></i> Suistimal Raporlandı</span>';
+        }
+        if (st === 'FAKE_FLAGGED') {
+            return '<span class="dmca-pill danger"><i class="fas fa-robot"></i> Onay Bekliyor (Sahte İşaretli)</span>';
+        }
+        if (st === 'IGNORED') {
+            return '<span class="dmca-pill"><i class="fas fa-eye-slash"></i> Yoksayıldı</span>';
+        }
+        return '<span class="dmca-pill warn"><i class="fas fa-bell"></i> Onay Bekliyor</span>';
+    }
+
+    function dmcaRiskBadgeHtml(riskLevel) {
+        if ((riskLevel || '').toUpperCase() === 'SAFE') {
+            return '<span class="dmca-pill ok" title="Video barındırmayan katalog/liste sayfası"><i class="fas fa-shield-check"></i> GÜVENLİ (Katalog)</span>';
+        }
+        return '<span class="dmca-pill warn" title="Video/bölüm sayfası: 512(g) itirazında yasal bilgiler karşı tarafa gidebilir"><i class="fas fa-triangle-exclamation"></i> VİDEO / BÖLÜM</span>';
+    }
+
+    function showDmcaInlineNotice(message, isError = false) {
+        const box = document.getElementById('dmcaInlineNotice');
+        if (!box) return;
+        if (!message) {
+            box.style.display = 'none';
+            return;
+        }
+        box.className = `dmca-inline-notice${isError ? ' error' : ''}`;
+        box.innerHTML = `<i class="fas ${isError ? 'fa-circle-exclamation' : 'fa-circle-check'}"></i> <span>${escapeHtml(message)}</span>`;
+        box.style.display = 'flex';
+        clearTimeout(box._timer);
+        box._timer = setTimeout(() => {
+            box.style.display = 'none';
+        }, 4500);
+    }
+
+    function renderDmcaReadiness(settings) {
+        const statusText = document.getElementById('dmcaSyncStatusText');
+        const pillsEl = document.getElementById('dmcaReadinessPills');
+        if (statusText) {
+            if (settings.lastSyncMsg) {
+                const timeStr = settings.lastSyncAt ? new Date(settings.lastSyncAt).toLocaleString('tr-TR') : '';
+                statusText.textContent = `Son tarama${timeStr ? ' (' + timeStr + ')' : ''}: ${settings.lastSyncMsg}`;
+            } else {
+                statusText.textContent = 'Sistem hazır. "Sistem Sağlığı" ile IMAP/SMTP ve DB kontrollerini test edebilirsiniz.';
+            }
+        }
+        if (pillsEl) {
+            const wdiPill = settings.wdiMailboxConfigured
+                ? '<span class="dmca-pill ok"><i class="fas fa-envelope"></i> telif@whodatidols.com Hazır</span>'
+                : '<span class="dmca-pill danger"><i class="fas fa-envelope"></i> MAIL_TELIF_PASSWORD Eksik</span>';
+            const bldiziPill = settings.bldiziMailboxConfigured
+                ? '<span class="dmca-pill ok"><i class="fas fa-envelope"></i> telif@bldizi.com Hazır</span>'
+                : '<span class="dmca-pill warn"><i class="fas fa-envelope"></i> BLDIZI_TELIF_PASSWORD Eksik</span>';
+            const legalPill = settings.legalProfileComplete
+                ? '<button type="button" class="dmca-pill ok clickable" onclick="window.openDmcaSettingsModal()"><i class="fas fa-id-card"></i> 512(g) Yasal Profil Hazır</button>'
+                : '<button type="button" class="dmca-pill warn clickable" onclick="window.openDmcaSettingsModal()" title="Yasal bilgileri doldurmak için tıklayın"><i class="fas fa-id-card"></i> 512(g) Yasal Profil Eksik</button>';
+            const lockPill = '<span class="dmca-pill cyan"><i class="fas fa-lock"></i> Onaysız Gönderim Kapalı</span>';
+            pillsEl.innerHTML = `${wdiPill}${bldiziPill}${legalPill}${lockPill}`;
+        }
+    }
+
+    window.runDmcaHealthCheck = function () {
+        const btn = document.getElementById('dmcaHealthBtn');
+        const panel = document.getElementById('dmcaHealthResultsPanel');
+        const listEl = document.getElementById('dmcaHealthChecksList');
+        const overallBadge = document.getElementById('dmcaHealthOverallBadge');
+        const origHtml = btn ? btn.innerHTML : '';
+
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Doğrulanıyor...';
+        }
+        if (panel) panel.style.display = 'flex';
+        if (listEl) listEl.innerHTML = '<div style="color:rgba(255,255,255,0.6); font-size:0.84rem;"><i class="fas fa-spinner fa-spin"></i> DB, IMAP, SMTP ve yasal ayarlar test ediliyor...</div>';
+
+        fetch('/admin/api/dmca/health-check')
+            .then(res => res.json())
+            .then(data => {
+                if (!data || !data.success) {
+                    if (listEl) listEl.innerHTML = `<div style="color:#f87171;">Doğrulama başarısız: ${escapeHtml(data?.message || 'Hata')}</div>`;
+                    return;
+                }
+                const st = (data.overallStatus || 'PARTIAL').toUpperCase();
+                if (overallBadge) {
+                    if (st === 'HEALTHY') {
+                        overallBadge.className = 'dmca-pill ok';
+                        overallBadge.textContent = 'TÜM SİSTEMLER SAĞLIKLI';
+                    } else if (st === 'ERROR') {
+                        overallBadge.className = 'dmca-pill danger';
+                        overallBadge.textContent = 'KRİTİK HATA';
+                    } else {
+                        overallBadge.className = 'dmca-pill warn';
+                        overallBadge.textContent = 'KISMİ HAZIR (EKSİKLER VAR)';
+                    }
+                }
+                const checks = data.checks || [];
+                if (listEl) {
+                    listEl.innerHTML = checks.map(c => {
+                        const sev = (c.severity || 'WARN').toLowerCase();
+                        const icon = sev === 'ok'
+                            ? '<i class="fas fa-circle-check" style="color:#34d399; font-size:1rem; margin-top:2px;"></i>'
+                            : (sev === 'error'
+                                ? '<i class="fas fa-circle-xmark" style="color:#f87171; font-size:1rem; margin-top:2px;"></i>'
+                                : '<i class="fas fa-triangle-exclamation" style="color:#fbbf24; font-size:1rem; margin-top:2px;"></i>');
+                        return `
+                            <div class="dmca-health-item ${sev}">
+                                ${icon}
+                                <div>
+                                    <div style="font-weight:700; color:#fff; margin-bottom:2px;">${escapeHtml(c.title)}</div>
+                                    <div style="color:rgba(255,255,255,0.72); line-height:1.4;">${escapeHtml(c.detail)}</div>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            })
+            .catch(err => {
+                if (listEl) listEl.innerHTML = `<div style="color:#f87171;">Bağlantı hatası: ${escapeHtml(err)}</div>`;
+            })
+            .finally(() => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                }
+            });
+    };
+
+    window.switchDmcaViewTab = function (tab) {
+        dmcaCurrentViewTab = tab === 'table' ? 'table' : 'approval';
+        const approvalBtn = document.getElementById('dmcaTabApprovalBtn');
+        const tableBtn = document.getElementById('dmcaTabTableBtn');
+        const approvalWrap = document.getElementById('dmcaApprovalQueueWrap');
+        const tableWrap = document.getElementById('dmcaTableWrap');
+        const statusFilter = document.getElementById('dmcaStatusFilter');
+
+        if (approvalBtn) approvalBtn.classList.toggle('active', dmcaCurrentViewTab === 'approval');
+        if (tableBtn) tableBtn.classList.toggle('active', dmcaCurrentViewTab === 'table');
+        if (approvalWrap) approvalWrap.style.display = dmcaCurrentViewTab === 'approval' ? 'flex' : 'none';
+        if (tableWrap) tableWrap.style.display = dmcaCurrentViewTab === 'table' ? 'block' : 'none';
+        if (statusFilter) statusFilter.style.display = dmcaCurrentViewTab === 'table' ? 'inline-block' : 'none';
+
+        window.loadDmcaNotices();
+    };
+
+    window.loadDmcaNotices = function () {
+        const site = document.getElementById('dmcaSiteFilter')?.value || 'ALL';
+        const status = dmcaCurrentViewTab === 'approval'
+            ? 'PENDING_APPROVAL'
+            : (document.getElementById('dmcaStatusFilter')?.value || 'ALL');
+        const search = document.getElementById('dmcaSearchInput')?.value || '';
+
+        const params = new URLSearchParams({ site, status });
+        if (search.trim()) params.set('search', search.trim());
+
+        fetch(`/admin/api/dmca?${params.toString()}`)
+            .then(res => res.json())
+            .then(data => {
+                if (!data || !data.success) return;
+                dmcaNoticesCache = data.notices || [];
+                dmcaSettingsCache = data.settings || {};
+
+                const stats = data.stats || {};
+                const pendingApp = stats.pendingApprovalCount !== undefined ? stats.pendingApprovalCount : (stats.pendingCount || 0);
+
+                const elTotal = document.getElementById('dmcaStatTotal');
+                const elPending = document.getElementById('dmcaStatPending');
+                const elFake = document.getElementById('dmcaStatFake');
+                const elSafe = document.getElementById('dmcaStatSafePending');
+                const elAppealed = document.getElementById('dmcaStatAppealed');
+                const elOverdue = document.getElementById('dmcaStatOverdue');
+                const tabBadge = document.getElementById('dmcaApprovalTabBadge');
+
+                if (elTotal) elTotal.textContent = stats.total || 0;
+                if (elPending) elPending.textContent = pendingApp;
+                if (elFake) elFake.textContent = stats.fakeCount || 0;
+                if (elSafe) elSafe.textContent = stats.safePendingCount || 0;
+                if (elAppealed) elAppealed.textContent = stats.appealedCount || 0;
+                if (elOverdue) elOverdue.textContent = stats.overdueCount || 0;
+                if (tabBadge) tabBadge.textContent = pendingApp;
+
+                updateDmcaSidebarBadge(pendingApp);
+                renderDmcaReadiness(dmcaSettingsCache);
+
+                if (dmcaCurrentViewTab === 'approval') {
+                    renderDmcaApprovalQueue(dmcaNoticesCache);
+                } else {
+                    renderDmcaTable(dmcaNoticesCache);
+                }
+            })
+            .catch(err => console.error('DMCA verileri yüklenemedi:', err));
+    };
+
+    function renderDmcaApprovalQueue(list) {
+        const container = document.getElementById('dmcaApprovalQueueWrap');
+        if (!container) return;
+
+        if (!list || list.length === 0) {
+            container.innerHTML = `
+                <div style="text-align:center; padding: 38px 20px; border:1px dashed rgba(255,255,255,0.12); border-radius:14px; background: rgba(255,255,255,0.015); color:rgba(255,255,255,0.58);">
+                    <i class="fas fa-circle-check" style="font-size:2rem; color:var(--primary); margin-bottom:10px; display:block;"></i>
+                    <div style="font-weight:700; color:#fff; margin-bottom:4px;">Onay bekleyen telif taslağı yok</div>
+                    <div style="font-size:0.82rem;">Yeni bildirim çekmek için <strong>"Mail Kutularını Tara"</strong> veya eldeki mailleri test etmek için <strong>"Mail İçe Aktar"</strong> butonunu kullanabilirsiniz.</div>
+                </div>
+            `;
+            return;
+        }
+
+        const legalReady = Boolean(dmcaSettingsCache.legalProfileComplete);
+
+        container.innerHTML = list.map(n => {
+            const id = escapeHtml(n.id);
+            const siteBadge = n.site === 'bldizi'
+                ? '<span class="dmca-pill" style="background:rgba(168,85,247,0.16); border-color:rgba(168,85,247,0.4); color:#d8b4fe;">BL DİZİ</span>'
+                : '<span class="dmca-pill cyan">WHO DAT IDOLS</span>';
+            const scoreClass = n.fakeScore >= 70 ? 'danger' : (n.fakeScore >= 40 ? 'warn' : '');
+            const isSensitive = (n.riskLevel || '').toUpperCase() !== 'SAFE';
+            const lumenHtml = n.lumenUrl
+                ? `<a href="${escapeHtml(n.lumenUrl)}" target="_blank" rel="noopener noreferrer" class="dmca-lumen-link"><i class="fas fa-arrow-up-right-from-square"></i> Lumen #${escapeHtml(n.lumenId || '')}</a>`
+                : '';
+
+            return `
+                <div class="dmca-approval-card" data-notice-id="${id}">
+                    <div class="dmca-approval-card-top">
+                        <div style="flex:1; min-width:260px;">
+                            <div class="dmca-approval-meta-pills" style="margin-bottom:8px;">
+                                ${siteBadge}
+                                ${dmcaRiskBadgeHtml(n.riskLevel)}
+                                <span class="dmca-pill ${scoreClass}">${n.fakeScore || 0}/100 Sahte</span>
+                                <span style="font-size:0.76rem; color:rgba(255,255,255,0.5);">${escapeHtml(n.claimDateText || '-')}</span>
+                                ${lumenHtml}
+                            </div>
+                            <a href="${escapeHtml(n.affectedUrl)}" target="_blank" rel="noopener noreferrer" class="dmca-url-link" style="font-size:0.95rem;">${escapeHtml(n.affectedUrl)}</a>
+                            <div style="font-size:0.8rem; color:rgba(255,255,255,0.72); margin-top:4px;">
+                                <strong>Hak Sahibi:</strong> ${escapeHtml(n.claimant || '-')} &nbsp;|&nbsp;
+                                <strong>Ref ID:</strong> <code class="dmca-code-pill">${escapeHtml(n.referenceId || '-')}</code>
+                                <button type="button" class="dmca-toolbar-btn dmca-toolbar-btn-sm" style="padding:2px 8px; font-size:0.72rem;" onclick="window.copyTextDirect('${escapeHtml(n.referenceId || '')}', 'Referans ID')"><i class="fas fa-copy"></i></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="dmca-desc-text" style="font-size:0.79rem;">
+                        <div><strong>Şikayet Özeti:</strong> ${escapeHtml(n.claimDescription || '(Yok)')}</div>
+                        <div class="dmca-reasons-text" style="margin-top:5px;"><strong>Analiz:</strong> ${escapeHtml(n.fakeReasons || '-')}</div>
+                    </div>
+
+                    <div class="dmca-draft-tabs">
+                        <button type="button" class="dmca-draft-tab-btn active" id="draftTabWeb-${id}" onclick="window.switchCardDraftMode('${id}', 'web')">
+                            <i class="fas fa-window-maximize"></i> Web Formu Savunması (g.co/legal)
+                        </button>
+                        <button type="button" class="dmca-draft-tab-btn" id="draftTabMail-${id}" onclick="window.switchCardDraftMode('${id}', 'email')">
+                            <i class="fas fa-envelope"></i> 512(g) E-Posta Taslağı (dmca-agent@google.com)
+                        </button>
+                    </div>
+
+                    <div id="draftWebPane-${id}">
+                        <textarea id="cardWebDraft-${id}" rows="5" class="dmca-textarea">${escapeHtml(n.preparedDefenseText || '')}</textarea>
+                    </div>
+
+                    <div id="draftMailPane-${id}" style="display:none;">
+                        <div class="dmca-email-subject-row">
+                            <label for="cardEmailSubject-${id}">E-Posta Konusu (Taslak)</label>
+                            <input type="text" id="cardEmailSubject-${id}" class="dmca-input" value="${escapeHtml(n.preparedEmailSubject || '')}" placeholder="Counter-Notice konu başlığı...">
+                        </div>
+                        <textarea id="cardEmailDraft-${id}" rows="7" class="dmca-textarea">${escapeHtml(n.preparedEmailBody || '')}</textarea>
+                        <div class="dmca-approval-lock-note">
+                            <i class="fas fa-lock"></i>
+                            <span><strong>Onay Kilidi Aktif:</strong> Bu taslak düzenlenebilir durumdadır; siz <em>Onayla &amp; 512(g) Mail Gönder</em> butonuna basıp onaylamadıkça gönderilmez.</span>
+                        </div>
+                        ${!legalReady ? '<div style="font-size:0.78rem; color:#fbbf24; margin-top:6px;"><i class="fas fa-exclamation-triangle"></i> 512(g) e-posta göndermek için önce <strong>Yasal Ayarlar</strong> kısmını doldurun.</div>' : ''}
+                    </div>
+
+                    ${isSensitive ? `
+                        <label class="dmca-sensitive-check" style="margin:0; font-size:0.78rem; color:#fcd34d;">
+                            <input type="checkbox" id="cardSensitiveCb-${id}">
+                            <span>Bu URL <strong>video/bölüm sayfasıdır</strong>; 512(g) mail itirazında yasal bilgilerimin karşı tarafa gidebileceğini onaylıyorum.</span>
+                        </label>
+                    ` : ''}
+
+                    <div class="dmca-approval-card-actions">
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button type="button" class="dmca-toolbar-btn dmca-toolbar-btn-sm" onclick="window.saveDmcaCardDraft('${id}')">
+                                <i class="fas fa-floppy-disk"></i> Taslağı Kaydet
+                            </button>
+                            <button type="button" class="dmca-toolbar-btn dmca-toolbar-btn-sm" onclick="window.refreshDmcaCardDraft('${id}')" title="Güncel yasal profile göre şablondan yeniden oluştur">
+                                <i class="fas fa-arrows-rotate"></i> Şablondan Yenile
+                            </button>
+                            <button type="button" class="dmca-toolbar-btn dmca-toolbar-btn-sm" onclick="window.ignoreDmcaCard('${id}')">
+                                <i class="fas fa-eye-slash"></i> Yoksay
+                            </button>
+                        </div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button type="button" class="dmca-toolbar-btn dmca-toolbar-btn-sm" onclick="window.copyCardDefenseAndOpen('${id}', '${escapeHtml(n.referenceId || '')}')">
+                                <i class="fas fa-arrow-up-right-from-square"></i> Kopyala &amp; g.co/legal
+                            </button>
+                            <button type="button" class="dmca-toolbar-btn dmca-toolbar-btn-sm" style="border-color:rgba(var(--primary-rgb),0.45); color:var(--primary);" onclick="window.approveCardWebAppeal('${id}')">
+                                <i class="fas fa-check"></i> Web İtirazını Onayla
+                            </button>
+                            <button type="button" class="dmca-toolbar-btn dmca-toolbar-btn-sm dmca-toolbar-btn-primary" onclick="window.approveCardEmailAppeal('${id}', ${isSensitive})">
+                                <i class="fas fa-paper-plane"></i> Onayla &amp; 512(g) Mail Gönder
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    window.switchCardDraftMode = function (id, mode) {
+        const webPane = document.getElementById(`draftWebPane-${id}`);
+        const mailPane = document.getElementById(`draftMailPane-${id}`);
+        const webBtn = document.getElementById(`draftTabWeb-${id}`);
+        const mailBtn = document.getElementById(`draftTabMail-${id}`);
+        const isMail = mode === 'email';
+        if (webPane) webPane.style.display = isMail ? 'none' : 'block';
+        if (mailPane) mailPane.style.display = isMail ? 'block' : 'none';
+        if (webBtn) webBtn.classList.toggle('active', !isMail);
+        if (mailBtn) mailBtn.classList.toggle('active', isMail);
+    };
+
+    window.copyTextDirect = function (txt, label) {
+        if (!txt || txt === '-') return;
+        navigator.clipboard?.writeText(txt).then(() => alert(`${label || 'Metin'} kopyalandı: ${txt}`));
+    };
+
+    window.saveDmcaCardDraft = function (id) {
+        const defenseText = document.getElementById(`cardWebDraft-${id}`)?.value || '';
+        const emailSubject = document.getElementById(`cardEmailSubject-${id}`)?.value || '';
+        const emailBody = document.getElementById(`cardEmailDraft-${id}`)?.value || '';
+        fetch(`/admin/api/dmca/${encodeURIComponent(id)}/draft`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ defenseText, emailSubject, emailBody })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    showDmcaInlineNotice('İtiraz taslağı kaydedildi (henüz gönderilmedi, onayınızı bekliyor).');
+                } else {
+                    showDmcaInlineNotice(data.message || 'Taslak kaydedilemedi.', true);
+                }
+            })
+            .catch(err => showDmcaInlineNotice('Hata: ' + err, true));
+    };
+
+    window.refreshDmcaCardDraft = function (id) {
+        fetch(`/admin/api/dmca/${encodeURIComponent(id)}/refresh-draft`, { method: 'POST' })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success && data.notice) {
+                    const n = data.notice;
+                    const webTa = document.getElementById(`cardWebDraft-${id}`);
+                    const subjIn = document.getElementById(`cardEmailSubject-${id}`);
+                    const mailTa = document.getElementById(`cardEmailDraft-${id}`);
+                    if (webTa) webTa.value = n.preparedDefenseText || '';
+                    if (subjIn) subjIn.value = n.preparedEmailSubject || '';
+                    if (mailTa) mailTa.value = n.preparedEmailBody || '';
+                    showDmcaInlineNotice('Taslak metinleri güncel yasal profilinize göre yenilendi (gönderilmedi).');
+                } else {
+                    showDmcaInlineNotice(data.message || 'Taslak yenilenemedi.', true);
+                }
+            })
+            .catch(err => showDmcaInlineNotice('Hata: ' + err, true));
+    };
+
+    window.copyCardDefenseAndOpen = function (id, refId) {
+        const txt = document.getElementById(`cardWebDraft-${id}`)?.value || '';
+        if (navigator.clipboard && txt) {
+            navigator.clipboard.writeText(txt).catch(() => {});
+        }
+        window.open('https://reportcontent.google.com/landing/counter_notice', '_blank', 'noopener');
+        if (refId && refId !== '-') {
+            alert('Savunma taslağı panoya kopyalandı! Açılan Google formunda Referans ID alanına şunu yapıştırın:\n\n' + refId);
+        }
+    };
+
+    window.approveCardWebAppeal = function (id) {
+        const defenseText = document.getElementById(`cardWebDraft-${id}`)?.value || '';
+        fetch(`/admin/api/dmca/${encodeURIComponent(id)}/mark-web-appealed`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ defenseText })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    alert('Onaylandı! Web formu itirazı işlendi ve 14 iş günü sayacı başlatıldı.');
+                    window.loadDmcaNotices();
+                } else {
+                    alert(data.message || 'İşlem başarısız.');
+                }
+            })
+            .catch(err => alert('Hata: ' + err));
+    };
+
+    window.approveCardEmailAppeal = function (id, isSensitive) {
+        const allowSensitive = isSensitive ? Boolean(document.getElementById(`cardSensitiveCb-${id}`)?.checked) : false;
+        if (isSensitive && !allowSensitive) {
+            alert('Bu URL video/bölüm sayfasıdır. Onay kutusunu işaretlemeden 512(g) e-posta karşı bildirimi gönderilemez.');
+            return;
+        }
+        if (!confirm('Onayınız ile Google Copyright Agent (dmca-agent@google.com) adresine 17 U.S.C. § 512(g) karşı bildirimi gönderilsin mi?')) {
+            return;
+        }
+        const customSubject = document.getElementById(`cardEmailSubject-${id}`)?.value || '';
+        const customBody = document.getElementById(`cardEmailDraft-${id}`)?.value || '';
+        fetch(`/admin/api/dmca/${encodeURIComponent(id)}/send-email-appeal`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ allowSensitive, customSubject, customBody })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    showDmcaInlineNotice(data.message || 'Onayınız ile karşı bildirim e-postası gönderildi!');
+                    window.loadDmcaNotices();
+                } else {
+                    showDmcaInlineNotice('Gönderilemedi: ' + (data.message || 'Bilinmeyen hata'), true);
+                }
+            })
+            .catch(err => showDmcaInlineNotice('Bağlantı hatası: ' + err, true));
+    };
+
+    window.ignoreDmcaCard = function (id) {
+        if (!confirm('Bu bildirimi itiraz etmeden "Yoksayıldı" olarak işaretlemek istiyor musunuz?')) return;
+        fetch(`/admin/api/dmca/${encodeURIComponent(id)}/status`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: 'IGNORED' })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) window.loadDmcaNotices();
+            });
+    };
+
+    function renderDmcaTable(list) {
+        const tbody = document.getElementById('dmcaTableBody');
+        if (!tbody) return;
+        const selectAllEl = document.getElementById('dmcaSelectAll');
+        if (selectAllEl) selectAllEl.checked = false;
+
+        if (!list || list.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding: 34px; color: rgba(255,255,255,0.45);">Kayıt bulunamadı. "Mail Kutularını Tara" veya "Mail Yapıştır / İçe Aktar" ile başlayabilirsiniz.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = list.map(n => {
+            const siteBadge = n.site === 'bldizi'
+                ? '<span class="dmca-pill" style="background:rgba(168,85,247,0.16); border-color:rgba(168,85,247,0.4); color:#d8b4fe;">BL DİZİ</span>'
+                : '<span class="dmca-pill cyan">WDI</span>';
+            const dateDisplay = n.claimDateText || (n.createdAt ? new Date(n.createdAt).toLocaleDateString('tr-TR') : '-');
+            const lumenHtml = n.lumenUrl
+                ? `<a href="${escapeHtml(n.lumenUrl)}" target="_blank" rel="noopener noreferrer" class="dmca-lumen-link"><i class="fas fa-arrow-up-right-from-square"></i> Lumen #${escapeHtml(n.lumenId || '')}</a>`
+                : '<span style="opacity:0.45; font-size:0.78rem;">Lumen linki yok</span>';
+            const refHtml = n.referenceId
+                ? `<div style="margin-top:4px;"><code class="dmca-code-pill">${escapeHtml(n.referenceId)}</code></div>`
+                : '';
+            const scoreClass = n.fakeScore >= 70 ? 'danger' : (n.fakeScore >= 40 ? 'warn' : '');
+            const scoreBadge = `<span class="dmca-pill ${scoreClass}">${n.fakeScore || 0}/100 Sahte</span>`;
+
+            return `
+                <tr>
+                    <td><input type="checkbox" class="dmca-row-check" value="${escapeHtml(n.id)}"></td>
+                    <td>
+                        ${siteBadge}
+                        <div style="font-size:0.76rem; color:rgba(255,255,255,0.55); margin-top:5px;">${escapeHtml(dateDisplay)}</div>
+                    </td>
+                    <td>
+                        <a href="${escapeHtml(n.affectedUrl)}" target="_blank" rel="noopener noreferrer" class="dmca-url-link">${escapeHtml(n.affectedUrl)}</a>
+                        <div>${dmcaRiskBadgeHtml(n.riskLevel)}</div>
+                    </td>
+                    <td>
+                        ${lumenHtml}
+                        ${refHtml}
+                    </td>
+                    <td>
+                        <div style="font-weight:600; color:#fff; font-size:0.84rem;">${escapeHtml(n.claimant || '-')}</div>
+                        <div style="margin-top:4px;" title="${escapeHtml(n.fakeReasons || '')}">${scoreBadge}</div>
+                    </td>
+                    <td>${dmcaStatusBadgeHtml(n)}</td>
+                    <td>
+                        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                            <button type="button" class="btn btn-primary btn-sm" onclick="window.openDmcaAppealModal('${escapeHtml(n.id)}')">
+                                <i class="fas fa-gavel"></i> İtiraz / Detay
+                            </button>
+                            <button type="button" class="btn btn-secondary btn-sm" title="Google'a Geri Eklendi İşaretle" onclick="window.quickMarkDmcaReinstated('${escapeHtml(n.id)}')">
+                                <i class="fas fa-check"></i>
+                            </button>
+                            <button type="button" class="btn btn-danger btn-sm" title="Sil" onclick="window.deleteDmcaNotice('${escapeHtml(n.id)}')">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    window.handleDmcaSearchInput = function () {
+        if (dmcaSearchTimer) clearTimeout(dmcaSearchTimer);
+        dmcaSearchTimer = setTimeout(() => window.loadDmcaNotices(), 280);
+    };
+
+    window.toggleDmcaSelectAll = function (master) {
+        document.querySelectorAll('.dmca-row-check').forEach(cb => {
+            cb.checked = Boolean(master.checked);
+        });
+    };
+
+    function getSelectedDmcaIds() {
+        return Array.from(document.querySelectorAll('.dmca-row-check:checked')).map(cb => cb.value);
+    }
+
+    window.syncDmcaMailboxes = function () {
+        const btn = document.getElementById('dmcaSyncBtn');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Taranıyor...';
+        }
+        fetch('/admin/api/dmca/sync', { method: 'POST' })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    const warnTxt = (data.warnings && data.warnings.length > 0)
+                        ? '\n\nUyarılar:\n- ' + data.warnings.join('\n- ')
+                        : '';
+                    alert((data.message || 'Tarama tamamlandı.') + warnTxt);
+                    window.loadDmcaNotices();
+                } else {
+                    alert('Tarama hatası: ' + (data.message || 'Bilinmeyen hata'));
+                }
+            })
+            .catch(err => alert('Bağlantı hatası: ' + err))
+            .finally(() => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                }
+            });
+    };
+
+    /* --- MANUEL / TOPLU MAİL İÇE AKTARMA --- */
+    window.openDmcaImportModal = function () {
+        const modal = document.getElementById('dmcaImportModal');
+        const ta = document.getElementById('dmcaImportTextarea');
+        if (ta) ta.value = '';
+        if (modal) modal.style.display = 'flex';
+    };
+
+    window.closeDmcaImportModal = function () {
+        const modal = document.getElementById('dmcaImportModal');
+        if (modal) modal.style.display = 'none';
+    };
+
+    window.submitDmcaImport = function () {
+        const rawText = document.getElementById('dmcaImportTextarea')?.value || '';
+        const defaultSite = document.getElementById('dmcaImportSiteSelect')?.value || 'whodatidols';
+        const btn = document.getElementById('dmcaImportSubmitBtn');
+        if (!rawText.trim()) {
+            alert('Lütfen en az bir telif e-postası metni yapıştırın.');
+            return;
+        }
+        const orig = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Ayrıştırılıyor...';
+        }
+        fetch('/admin/api/dmca/parse', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ rawText, defaultSite })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    alert(`Ayrıştırılan: ${data.parsedCount || 0} | Onay Kuyruğuna Eklenen: ${data.savedCount || 0} | Mükerrer Atlanan: ${data.duplicateCount || 0}`);
+                    window.closeDmcaImportModal();
+                    window.switchDmcaViewTab('approval');
+                } else {
+                    alert(data.message || 'Ayrıştırma başarısız.');
+                }
+            })
+            .catch(err => alert('Hata: ' + err))
+            .finally(() => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = orig;
+                }
+            });
+    };
+
+    /* --- İTİRAZ & DETAY MODALI --- */
+    window.openDmcaAppealModal = function (id) {
+        currentDmcaAppealId = id;
+        const modal = document.getElementById('dmcaAppealModal');
+        if (modal) modal.style.display = 'flex';
+
+        fetch(`/admin/api/dmca/${encodeURIComponent(id)}/prepare-appeal`, { method: 'POST' })
+            .then(res => res.json())
+            .then(data => {
+                if (!data || !data.success || !data.notice) {
+                    alert(data?.message || 'Kayıt detayları alınamadı.');
+                    return;
+                }
+                const n = data.notice;
+                const alertEl = document.getElementById('dmcaAppealRiskAlert');
+                if (alertEl) {
+                    if (!data.isSensitive) {
+                        alertEl.className = 'dmca-risk-alert safe';
+                        alertEl.innerHTML = '<i class="fas fa-shield-check"></i> <strong>GÜVENLİ KATALOG/LİSTE URL:</strong> Bu sayfada doğrudan video oynatma bulunmadığı için hem Web Formu hem de 512(g) e-posta karşı bildirimi düşük yasal risk taşır.';
+                    } else {
+                        alertEl.className = 'dmca-risk-alert sensitive';
+                        alertEl.innerHTML = '<i class="fas fa-triangle-exclamation"></i> <strong>VİDEO / BÖLÜM URL UYARISI:</strong> 17 U.S.C. § 512(g) resmi karşı bildirimi gönderildiğinde adınız/adresiniz karşı tarafa iletilir ve dava açma süresi (10-14 iş günü) başlar. Bu sayfalar için öncelikle <em>Toplu Suistimal Raporu</em> veya manuel kontrol önerilir.';
+                    }
+                }
+
+                const urlEl = document.getElementById('dmcaModalUrl');
+                if (urlEl) {
+                    urlEl.textContent = n.affectedUrl || '-';
+                    urlEl.href = n.affectedUrl || '#';
+                }
+                const refEl = document.getElementById('dmcaModalRefId');
+                if (refEl) refEl.textContent = n.referenceId || '-';
+
+                const lumenEl = document.getElementById('dmcaModalLumen');
+                if (lumenEl) {
+                    lumenEl.textContent = n.lumenUrl || 'Lumen linki bulunamadı';
+                    lumenEl.href = n.lumenUrl || '#';
+                }
+
+                const claimantEl = document.getElementById('dmcaModalClaimant');
+                if (claimantEl) {
+                    claimantEl.innerHTML = `<strong>${escapeHtml(n.claimant || '-')}</strong> &nbsp; <span class="dmca-pill ${n.fakeScore >= 50 ? 'danger' : ''}">${n.fakeScore || 0}/100</span>`;
+                }
+
+                const descEl = document.getElementById('dmcaModalDescription');
+                if (descEl) descEl.textContent = n.claimDescription || '(Açıklama metni yok)';
+
+                const reasonsEl = document.getElementById('dmcaModalFakeReasons');
+                if (reasonsEl) reasonsEl.textContent = 'Tespit Edilen Bulgular: ' + (n.fakeReasons || '-');
+
+                const webTa = document.getElementById('dmcaWebDefenseText');
+                if (webTa) webTa.value = data.defenseText || '';
+
+                const emailTa = document.getElementById('dmcaEmailBodyText');
+                if (emailTa) emailTa.value = data.emailBody || '';
+
+                const legalNoticeEl = document.getElementById('dmcaEmailLegalNotice');
+                if (legalNoticeEl) {
+                    if (data.legalProfileComplete) {
+                        legalNoticeEl.innerHTML = `<span style="color:#34d399;"><i class="fas fa-check-circle"></i> Yasal profil hazır. Gönderen: <code>${escapeHtml(data.senderAccount || '')}</code> &rarr; Hedef: <code>${escapeHtml(data.emailTo || '')}</code></span>`;
+                    } else {
+                        legalNoticeEl.innerHTML = `<span style="color:#fbbf24;"><i class="fas fa-exclamation-circle"></i> Otomatik e-posta itirazı için önce <a href="#" onclick="event.preventDefault(); window.openDmcaSettingsModal();" style="color:#00f0ff; text-decoration:underline;">Yasal Bilgiler &amp; Ayarlar</a> alanlarını doldurmalısınız.</span>`;
+                    }
+                }
+
+                const sensitiveWrap = document.getElementById('dmcaSensitiveConfirmWrap');
+                const sensitiveCb = document.getElementById('dmcaSensitiveConfirmCheckbox');
+                if (sensitiveCb) sensitiveCb.checked = false;
+                if (sensitiveWrap) sensitiveWrap.style.display = data.isSensitive ? 'flex' : 'none';
+
+                const statusSel = document.getElementById('dmcaModalStatusSelect');
+                if (statusSel) statusSel.value = n.status || 'NEW';
+                const notesTa = document.getElementById('dmcaModalNotesText');
+                if (notesTa) notesTa.value = n.notes || '';
+            })
+            .catch(err => alert('Detay yüklenemedi: ' + err));
+    };
+
+    window.closeDmcaAppealModal = function () {
+        const modal = document.getElementById('dmcaAppealModal');
+        if (modal) modal.style.display = 'none';
+    };
+
+    window.copyDmcaRefId = function () {
+        const txt = document.getElementById('dmcaModalRefId')?.textContent || '';
+        if (!txt || txt === '-') return;
+        navigator.clipboard?.writeText(txt).then(() => alert('Referans ID kopyalandı: ' + txt));
+    };
+
+    window.copyDmcaWebDefenseAndOpen = function () {
+        const refId = document.getElementById('dmcaModalRefId')?.textContent || '';
+        const txt = document.getElementById('dmcaWebDefenseText')?.value || '';
+        if (navigator.clipboard && txt) {
+            navigator.clipboard.writeText(txt).catch(() => {});
+        }
+        window.open('https://reportcontent.google.com/landing/counter_notice', '_blank', 'noopener');
+        if (refId && refId !== '-') {
+            alert('Savunma metni panoya kopyalandı! Açılan Google formunda Referans Kimliği alanına şunu yapıştırın:\n\n' + refId);
+        }
+    };
+
+    window.markDmcaWebAppealed = function () {
+        if (!currentDmcaAppealId) return;
+        fetch(`/admin/api/dmca/${encodeURIComponent(currentDmcaAppealId)}/mark-web-appealed`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                notes: document.getElementById('dmcaModalNotesText')?.value || '',
+                defenseText: document.getElementById('dmcaWebDefenseText')?.value || ''
+            })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    alert('Kayıt "İtiraz Edildi (Web Form)" olarak işaretlendi ve 14 iş günü sayacı başlatıldı.');
+                    window.closeDmcaAppealModal();
+                    window.loadDmcaNotices();
+                } else {
+                    alert(data.message || 'Güncellenemedi.');
+                }
+            })
+            .catch(err => alert('Hata: ' + err));
+    };
+
+    window.sendDmcaEmailAppeal = function () {
+        if (!currentDmcaAppealId) return;
+        const sensitiveWrap = document.getElementById('dmcaSensitiveConfirmWrap');
+        const isSensitiveVisible = sensitiveWrap && sensitiveWrap.style.display !== 'none';
+        const allowSensitive = isSensitiveVisible
+            ? Boolean(document.getElementById('dmcaSensitiveConfirmCheckbox')?.checked)
+            : false;
+
+        if (isSensitiveVisible && !allowSensitive) {
+            alert('Video/Bölüm URL\'si için 512(g) e-posta karşı bildirimi göndermeden önce onay kutusunu işaretlemelisiniz.');
+            return;
+        }
+        if (!confirm('Google Copyright Agent (dmca-agent@google.com) adresine resmi 17 U.S.C. § 512(g) karşı bildirim e-postası gönderilsin mi?')) {
+            return;
+        }
+
+        const btn = document.getElementById('dmcaSendEmailBtn');
+        const orig = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Gönderiliyor...';
+        }
+
+        const customBody = document.getElementById('dmcaEmailBodyText')?.value || '';
+        fetch(`/admin/api/dmca/${encodeURIComponent(currentDmcaAppealId)}/send-email-appeal`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ allowSensitive, customBody })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    alert(data.message || 'Karşı bildirim e-postası gönderildi ve 14 iş günü sayacı başlatıldı!');
+                    window.closeDmcaAppealModal();
+                    window.loadDmcaNotices();
+                } else {
+                    alert('Gönderilemedi: ' + (data.message || 'Bilinmeyen hata'));
+                }
+            })
+            .catch(err => alert('Bağlantı hatası: ' + err))
+            .finally(() => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = orig;
+                }
+            });
+    };
+
+    window.saveDmcaModalStatus = function () {
+        if (!currentDmcaAppealId) return;
+        const status = document.getElementById('dmcaModalStatusSelect')?.value || 'NEW';
+        const notes = document.getElementById('dmcaModalNotesText')?.value || '';
+
+        fetch(`/admin/api/dmca/${encodeURIComponent(currentDmcaAppealId)}/status`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status, notes })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    window.closeDmcaAppealModal();
+                    window.loadDmcaNotices();
+                } else {
+                    alert(data.message || 'Kaydedilemedi.');
+                }
+            })
+            .catch(err => alert('Hata: ' + err));
+    };
+
+    window.quickMarkDmcaReinstated = function (id) {
+        fetch(`/admin/api/dmca/${encodeURIComponent(id)}/status`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: 'REINSTATED' })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) window.loadDmcaNotices();
+            });
+    };
+
+    window.deleteDmcaNotice = function (id) {
+        if (!confirm('Bu DMCA kaydını veritabanından silmek istediğinize emin misiniz?')) return;
+        fetch(`/admin/api/dmca/${encodeURIComponent(id)}`, { method: 'DELETE' })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) window.loadDmcaNotices();
+            });
+    };
+
+    /* --- TOPLU SUİSTİMAL RAPORU --- */
+    let lastAbuseIds = [];
+    window.openDmcaBulkAbuseModal = function () {
+        const selected = getSelectedDmcaIds();
+        lastAbuseIds = selected;
+
+        fetch('/admin/api/dmca/bulk-abuse-report', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids: selected, markReported: false })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (!data.success) {
+                    alert(data.message || 'Rapor oluşturulamadı.');
+                    return;
+                }
+                const ta = document.getElementById('dmcaAbuseReportText');
+                const cntEl = document.getElementById('dmcaAbuseCount');
+                if (ta) ta.value = data.reportText || '';
+                if (cntEl) cntEl.textContent = data.count || 0;
+                const modal = document.getElementById('dmcaAbuseModal');
+                if (modal) modal.style.display = 'flex';
+            })
+            .catch(err => alert('Hata: ' + err));
+    };
+
+    window.closeDmcaAbuseModal = function () {
+        const modal = document.getElementById('dmcaAbuseModal');
+        if (modal) modal.style.display = 'none';
+    };
+
+    window.copyDmcaAbuseReport = function (markReported) {
+        const text = document.getElementById('dmcaAbuseReportText')?.value || '';
+        if (navigator.clipboard && text) {
+            navigator.clipboard.writeText(text).catch(() => {});
+        }
+        if (!markReported) {
+            alert('Toplu suistimal raporu panoya kopyalandı.');
+            return;
+        }
+        fetch('/admin/api/dmca/bulk-abuse-report', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids: lastAbuseIds, markReported: true })
+        })
+            .then(res => res.json())
+            .then(() => {
+                alert('Rapor panoya kopyalandı ve seçili bekleyen bildirimler "Suistimal Raporlandı" olarak işaretlendi.');
+                window.closeDmcaAbuseModal();
+                window.loadDmcaNotices();
+            });
+    };
+
+    /* --- YASAL PROFİL & AYARLAR --- */
+    window.openDmcaSettingsModal = function () {
+        fetch('/admin/api/dmca/settings')
+            .then(res => res.json())
+            .then(s => {
+                document.getElementById('dmcaSetFullName').value = s.fullName || '';
+                document.getElementById('dmcaSetTitle').value = s.title || '';
+                document.getElementById('dmcaSetPhone').value = s.phone || '';
+                document.getElementById('dmcaSetEmail').value = s.email || '';
+                document.getElementById('dmcaSetCountry').value = s.country || 'Turkey';
+                document.getElementById('dmcaSetSignature').value = s.signature || '';
+                document.getElementById('dmcaSetAddress').value = s.address || '';
+                document.getElementById('dmcaSetAutoSync').checked = s.autoSyncEnabled !== false;
+                const modal = document.getElementById('dmcaSettingsModal');
+                if (modal) modal.style.display = 'flex';
+            })
+            .catch(err => alert('Ayarlar yüklenemedi: ' + err));
+    };
+
+    window.closeDmcaSettingsModal = function () {
+        const modal = document.getElementById('dmcaSettingsModal');
+        if (modal) modal.style.display = 'none';
+    };
+
+    window.saveDmcaSettings = function () {
+        const payload = {
+            fullName: document.getElementById('dmcaSetFullName')?.value || '',
+            title: document.getElementById('dmcaSetTitle')?.value || '',
+            phone: document.getElementById('dmcaSetPhone')?.value || '',
+            email: document.getElementById('dmcaSetEmail')?.value || '',
+            country: document.getElementById('dmcaSetCountry')?.value || 'Turkey',
+            signature: document.getElementById('dmcaSetSignature')?.value || '',
+            address: document.getElementById('dmcaSetAddress')?.value || '',
+            autoSyncEnabled: Boolean(document.getElementById('dmcaSetAutoSync')?.checked)
+        };
+        fetch('/admin/api/dmca/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    alert('DMCA yasal profil ayarları kaydedildi ve onay bekleyen taslaklar güncellendi.');
+                    window.closeDmcaSettingsModal();
+                    window.loadDmcaNotices();
+                } else {
+                    alert('Ayarlar kaydedilemedi.');
+                }
+            })
+            .catch(err => alert('Hata: ' + err));
+    };
+
+    // Panel açılışında sidebar DMCA rozetini güncelle
+    fetch('/admin/api/dmca?site=ALL&status=PENDING_APPROVAL')
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+            if (data && data.stats) {
+                const pending = data.stats.pendingApprovalCount !== undefined ? data.stats.pendingApprovalCount : (data.stats.pendingCount || 0);
+                updateDmcaSidebarBadge(pending);
+            }
+        })
+        .catch(() => {});
+
+})();
+
+/* ==========================================================================
+   KULLANICI BAZLI ROZET YÖNETİMİ MODALI (ADMIN PANEL)
+   ========================================================================== */
+(function () {
+    let modalInitialized = false;
+    let activeBadgeUserId = null;
+    let activeBadgePayload = null;
+    let modalStatusFilter = 'ALL';
+
+    function esc(val) {
+        if (val === null || val === undefined) return '';
+        return String(val)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function translateCategory(cat) {
+        const map = {
+            GENEL: 'Genel',
+            IZLEME: 'İzleme',
+            TOPLULUK: 'Topluluk',
+            KESIF: 'Keşif',
+            GIZEM: 'Gizem',
+            OZEL: 'Özel'
+        };
+        return map[cat] || cat || '';
+    }
+
+    function translateRarity(rarity) {
+        const map = {
+            COMMON: 'Yaygın',
+            RARE: 'Nadir',
+            EPIC: 'Epik',
+            LEGENDARY: 'Efsanevi',
+            MYTHIC: 'Mitik'
+        };
+        return map[rarity] || rarity || '';
+    }
+
+    function initUserBadgesModalControls() {
+        if (modalInitialized) return;
+        modalInitialized = true;
+
+        const modal = document.getElementById('userBadgesModal');
+        if (modal) {
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    window.closeUserBadgesModal();
+                }
+            });
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && modal && modal.classList.contains('active')) {
+                window.closeUserBadgesModal();
+            }
+        });
+
+        document.querySelectorAll('#userBadgeStatusTabs .ubm-status-tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('#userBadgeStatusTabs .ubm-status-tab').forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+                modalStatusFilter = tab.dataset.status || 'ALL';
+                renderModalBadgesGrid();
+            });
+        });
+
+        const textInput = document.getElementById('userBadgeFilterText');
+        const catSelect = document.getElementById('userBadgeFilterCategory');
+        if (textInput) textInput.addEventListener('input', renderModalBadgesGrid);
+        if (catSelect) catSelect.addEventListener('change', renderModalBadgesGrid);
+    }
+
+    function showModalNotice(text, isError = false) {
+        const box = document.getElementById('userBadgesModalNotice');
+        if (!box) return;
+        if (!text) {
+            box.style.display = 'none';
+            return;
+        }
+        box.className = `ubm-notice${isError ? ' error' : ''}`;
+        box.innerHTML = `<i class="fas ${isError ? 'fa-circle-exclamation' : 'fa-circle-check'}"></i> <span>${esc(text)}</span>`;
+        box.style.display = 'flex';
+        clearTimeout(box._timer);
+        box._timer = setTimeout(() => {
+            box.style.display = 'none';
+        }, 3800);
+    }
+
+    window.closeUserBadgesModal = function () {
+        const modal = document.getElementById('userBadgesModal');
+        if (modal) {
+            modal.classList.remove('active');
+            modal.style.display = 'none';
+        }
+    };
+
+    window.openUserBadgesInAdmin = async function (userId) {
+        if (!userId) return;
+        initUserBadgesModalControls();
+        activeBadgeUserId = userId;
+        modalStatusFilter = 'ALL';
+
+        document.querySelectorAll('#userBadgeStatusTabs .ubm-status-tab').forEach(t => {
+            t.classList.toggle('active', t.dataset.status === 'ALL');
+        });
+        const textInput = document.getElementById('userBadgeFilterText');
+        const catSelect = document.getElementById('userBadgeFilterCategory');
+        if (textInput) textInput.value = '';
+        if (catSelect) catSelect.value = 'ALL';
+        showModalNotice('');
+
+        const modal = document.getElementById('userBadgesModal');
+        const heroEl = document.getElementById('userBadgesModalHero');
+        const gridEl = document.getElementById('userBadgesModalGrid');
+        const subEl = document.getElementById('userBadgesModalSubtitle');
+
+        if (modal) {
+            modal.style.display = 'flex';
+            modal.classList.add('active');
+        }
+        if (subEl) subEl.textContent = 'Yükleniyor...';
+        if (heroEl) heroEl.innerHTML = '<div style="color:var(--text-muted); font-size:0.88rem;"><i class="fas fa-spinner fa-spin"></i> Kullanıcı bilgileri getiriliyor...</div>';
+        if (gridEl) gridEl.innerHTML = '<div class="ubm-empty-state"><i class="fas fa-spinner fa-spin"></i> Rozetler yükleniyor...</div>';
+
+        try {
+            const res = await fetch(`/admin/badges/user/${encodeURIComponent(userId)}`);
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                if (gridEl) gridEl.innerHTML = '<div class="ubm-empty-state">Kullanıcı rozetleri yüklenemedi.</div>';
+                showModalNotice(data.message || 'Rozet verileri alınamadı.', true);
+                return;
+            }
+            activeBadgePayload = data;
+            renderModalHero(data);
+            renderModalBadgesGrid();
+        } catch (err) {
+            if (gridEl) gridEl.innerHTML = '<div class="ubm-empty-state">Sunucu ile bağlantı kurulamadı.</div>';
+        }
+    };
+
+    function renderModalHero(data) {
+        const heroEl = document.getElementById('userBadgesModalHero');
+        const subEl = document.getElementById('userBadgesModalSubtitle');
+        if (!heroEl || !data || !data.user) return;
+
+        const u = data.user;
+        const fullName = `${u.name || ''} ${u.surname || ''}`.trim();
+        const frameName = u.avatarFrame && u.avatarFrame.name ? u.avatarFrame.name : 'Yok';
+        const titleName = u.profileTitle && u.profileTitle.name ? u.profileTitle.name : 'Yok';
+        const unlockedCount = data.unlockedCount ?? 0;
+        const totalCount = data.totalCount ?? 37;
+        const pct = data.completionPercent ?? 0;
+
+        if (subEl) {
+            subEl.textContent = `@${u.nickname} kullanıcısının rozetlerini verin, geri alın veya yeniden hesaplayın.`;
+        }
+
+        heroEl.innerHTML = `
+            <div class="ubm-hero-left">
+                <div class="ubm-hero-avatar">${esc((u.nickname || 'U').charAt(0).toUpperCase())}</div>
+                <div class="ubm-hero-info">
+                    <div class="ubm-hero-name">
+                        <span>@${esc(u.nickname)}</span>
+                        ${fullName ? `<span style="font-weight:500; font-size:0.86rem; color:var(--text-muted);">(${esc(fullName)})</span>` : ''}
+                        <span class="ubm-pill">${esc(u.role || 'USER')}</span>
+                    </div>
+                    <div class="ubm-hero-sub">
+                        Çerçeve: <strong style="color:#fff;">${esc(frameName)}</strong> • Unvan: <strong style="color:#fff;">${esc(titleName)}</strong>
+                    </div>
+                    <div class="ubm-hero-progress-wrap">
+                        <div class="ubm-hero-progress-meta">
+                            <span>${unlockedCount} / ${totalCount} Rozet</span>
+                            <span>%${pct}</span>
+                        </div>
+                        <div class="ubm-hero-progress-track">
+                            <div class="ubm-hero-progress-fill" style="width:${Math.min(100, Math.max(0, pct))}%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="ubm-hero-actions">
+                <a href="/profile/${encodeURIComponent(u.nickname)}" target="_blank" class="btn btn-secondary" style="padding:9px 14px; font-size:0.82rem; text-decoration:none;">
+                    <i class="fas fa-external-link-alt"></i> Profili Aç
+                </a>
+                <button type="button" class="btn btn-primary" id="ubmRecalculateBtn" style="padding:9px 14px; font-size:0.82rem;">
+                    <i class="fas fa-sync-alt"></i> Yeniden Hesapla
+                </button>
+            </div>
+        `;
+
+        const recalcBtn = document.getElementById('ubmRecalculateBtn');
+        if (recalcBtn) {
+            recalcBtn.addEventListener('click', async () => {
+                recalcBtn.disabled = true;
+                try {
+                    const res = await fetch(`/admin/badges/recalculate/${encodeURIComponent(u.id)}`, { method: 'POST' });
+                    const updated = await res.json();
+                    if (res.ok && updated.success) {
+                        activeBadgePayload = updated;
+                        renderModalHero(updated);
+                        renderModalBadgesGrid();
+                        showModalNotice(updated.message || 'Başarım kuralları yeniden hesaplandı.');
+                    } else {
+                        showModalNotice(updated.message || 'Yeniden hesaplama başarısız.', true);
+                    }
+                } catch {
+                    showModalNotice('Sunucu hatası oluştu.', true);
+                } finally {
+                    recalcBtn.disabled = false;
+                }
+            });
+        }
+    }
+
+    function renderModalBadgesGrid() {
+        const gridEl = document.getElementById('userBadgesModalGrid');
+        if (!gridEl || !activeBadgePayload) return;
+
+        const textQ = (document.getElementById('userBadgeFilterText')?.value || '').trim().toLowerCase();
+        const catF = document.getElementById('userBadgeFilterCategory')?.value || 'ALL';
+        const allItems = Array.isArray(activeBadgePayload.items) ? activeBadgePayload.items : [];
+
+        const filtered = allItems.filter(b => {
+            if (catF !== 'ALL' && b.category !== catF) return false;
+            if (modalStatusFilter === 'UNLOCKED' && !b.unlocked) return false;
+            if (modalStatusFilter === 'LOCKED' && b.unlocked) return false;
+            if (modalStatusFilter === 'REVOKED' && !b.revokedByAdmin) return false;
+            if (textQ) {
+                const hay = `${b.name || ''} ${b.code || ''} ${b.description || ''}`.toLowerCase();
+                if (!hay.includes(textQ)) return false;
+            }
+            return true;
+        });
+
+        if (!filtered.length) {
+            gridEl.innerHTML = '<div class="ubm-empty-state">Seçilen filtrelere uygun rozet bulunamadı.</div>';
+            return;
+        }
+
+        const uid = activeBadgeUserId;
+        gridEl.innerHTML = filtered.map(b => {
+            const accent = b.colorHex || '#1ed760';
+            const cardCls = b.unlocked ? 'unlocked' : (b.revokedByAdmin ? 'revoked' : '');
+            const statusPill = b.unlocked
+                ? `<span class="ubm-pill unlocked"><i class="fas fa-check"></i> Kazanıldı${b.showcased ? ' • Vitrinde' : ''}</span>`
+                : (b.revokedByAdmin
+                    ? `<span class="ubm-pill revoked"><i class="fas fa-ban"></i> Kaldırıldı</span>`
+                    : `<span class="ubm-pill"><i class="fas fa-lock"></i> Kilitli</span>`);
+
+            const actionBtn = b.unlocked
+                ? `<button type="button" class="ubm-action-btn revoke" data-action="revoke" data-code="${esc(b.code)}"><i class="fas fa-trash-alt"></i> Geri Al</button>`
+                : `<button type="button" class="ubm-action-btn grant" data-action="grant" data-code="${esc(b.code)}"><i class="fas fa-plus"></i> Rozet Ver</button>`;
+
+            return `
+                <div class="ubm-badge-card ${cardCls}" style="--badge-accent: ${esc(accent)};">
+                    <div>
+                        <div class="ubm-card-top">
+                            <div class="ubm-badge-icon" style="color:${esc(accent)}; border-color:${esc(accent)}44;">
+                                <i class="fas ${esc(b.icon || 'fa-trophy')}"></i>
+                            </div>
+                            <div class="ubm-card-info">
+                                <h4 class="ubm-card-title">${esc(b.name)}</h4>
+                                <p class="ubm-card-desc">${esc(b.description)}</p>
+                            </div>
+                        </div>
+                        <div class="ubm-pills">
+                            ${statusPill}
+                            <span class="ubm-pill">${esc(translateCategory(b.category))}</span>
+                            <span class="ubm-pill">${esc(translateRarity(b.rarity))}</span>
+                        </div>
+                    </div>
+                    <div class="ubm-card-footer">
+                        <span class="ubm-progress-text">İlerleme: ${b.currentValue ?? 0} / ${b.targetValue ?? 1}</span>
+                        ${actionBtn}
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        gridEl.querySelectorAll('.ubm-action-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const action = btn.dataset.action;
+                const badgeCode = btn.dataset.code;
+                const endpoint = action === 'revoke' ? '/admin/badges/revoke' : '/admin/badges/grant';
+                btn.disabled = true;
+                try {
+                    const res = await fetch(endpoint, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ userId: uid, badgeCode })
+                    });
+                    const updated = await res.json();
+                    if (res.ok && updated.success) {
+                        activeBadgePayload = updated;
+                        renderModalHero(updated);
+                        renderModalBadgesGrid();
+                        showModalNotice(updated.message || 'Rozet güncellendi.');
+                    } else {
+                        showModalNotice(updated.message || 'İşlem başarısız.', true);
+                        btn.disabled = false;
+                    }
+                } catch {
+                    showModalNotice('Sunucu hatası oluştu.', true);
+                    btn.disabled = false;
+                }
+            });
+        });
+    }
 })();

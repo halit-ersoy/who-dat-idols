@@ -4,6 +4,7 @@ import com.ses.whodatidols.model.Message;
 import com.ses.whodatidols.model.Person;
 import com.ses.whodatidols.repository.MessageRepository;
 import com.ses.whodatidols.repository.PersonRepository;
+import com.ses.whodatidols.service.BadgeService;
 import com.ses.whodatidols.service.WebPushOutboxService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
@@ -24,14 +25,17 @@ public class MessageController {
     private final MessageRepository messageRepository;
     private final PersonRepository personRepository;
     private final WebPushOutboxService webPushOutboxService;
+    private final BadgeService badgeService;
 
     @Autowired
     public MessageController(MessageRepository messageRepository,
                              PersonRepository personRepository,
-                             WebPushOutboxService webPushOutboxService) {
+                             WebPushOutboxService webPushOutboxService,
+                             BadgeService badgeService) {
         this.messageRepository = messageRepository;
         this.personRepository = personRepository;
         this.webPushOutboxService = webPushOutboxService;
+        this.badgeService = badgeService;
     }
 
     @GetMapping("/messages")
@@ -92,6 +96,9 @@ public class MessageController {
 
             Message savedMessage = messageRepository.sendMessage(senderId, receiver.get().getId(), content);
             webPushOutboxService.enqueueDirectMessageNotification(savedMessage.getId(), senderId, receiver.get().getId(), content);
+            try {
+                badgeService.evaluateUserBadges(senderId);
+            } catch (Exception ignored) {}
 
             return ResponseEntity.ok(Map.of("success", true));
         } catch (Exception e) {

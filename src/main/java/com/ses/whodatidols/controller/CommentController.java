@@ -1,14 +1,16 @@
 package com.ses.whodatidols.controller;
 
+import com.ses.whodatidols.repository.BadgeRepository;
 import com.ses.whodatidols.repository.CommentRepository;
+import com.ses.whodatidols.repository.PersonRepository;
+import com.ses.whodatidols.service.BadgeService;
 import com.ses.whodatidols.service.WebPushOutboxService;
 import com.ses.whodatidols.viewmodel.CommentViewModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 
 @RestController
 @RequestMapping("/api/video")
@@ -16,10 +18,20 @@ public class CommentController {
 
     private final CommentRepository commentRepository;
     private final WebPushOutboxService webPushOutboxService;
+    private final BadgeService badgeService;
+    private final BadgeRepository badgeRepository;
+    private final PersonRepository personRepository;
 
-    public CommentController(CommentRepository commentRepository, WebPushOutboxService webPushOutboxService) {
+    public CommentController(CommentRepository commentRepository,
+                             WebPushOutboxService webPushOutboxService,
+                             BadgeService badgeService,
+                             BadgeRepository badgeRepository,
+                             PersonRepository personRepository) {
         this.commentRepository = commentRepository;
         this.webPushOutboxService = webPushOutboxService;
+        this.badgeService = badgeService;
+        this.badgeRepository = badgeRepository;
+        this.personRepository = personRepository;
     }
 
     @GetMapping("/comments")
@@ -27,9 +39,43 @@ public class CommentController {
             @RequestParam("id") String id,
             @CookieValue(value = "wdiAuth", required = false) String cookie) {
         try {
-            return ResponseEntity.ok(commentRepository.getComments(id, cookie));
+            List<CommentViewModel> comments = commentRepository.getComments(id, cookie);
+            enrichCommentsWithBadges(comments);
+            return ResponseEntity.ok(comments);
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    private void enrichCommentsWithBadges(List<CommentViewModel> comments) {
+        if (comments == null || comments.isEmpty()) return;
+        Set<UUID> authorIds = new HashSet<>();
+        collectAuthorIds(comments, authorIds);
+        if (authorIds.isEmpty()) return;
+
+        Map<UUID, List<Map<String, Object>>> badgesMap = badgeRepository.getShowcaseBadgesForUsers(authorIds, 2);
+        applyBadgesToTree(comments, badgesMap);
+    }
+
+    private void collectAuthorIds(List<CommentViewModel> list, Set<UUID> out) {
+        for (CommentViewModel c : list) {
+            if (c.getAuthorId() != null) out.add(c.getAuthorId());
+            if (c.getReplies() != null && !c.getReplies().isEmpty()) {
+                collectAuthorIds(c.getReplies(), out);
+            }
+        }
+    }
+
+    private void applyBadgesToTree(List<CommentViewModel> list, Map<UUID, List<Map<String, Object>>> badgesMap) {
+        for (CommentViewModel c : list) {
+            if (c.getAuthorId() != null) {
+                c.setBadges(badgesMap.getOrDefault(c.getAuthorId(), Collections.emptyList()));
+            } else {
+                c.setBadges(Collections.emptyList());
+            }
+            if (c.getReplies() != null && !c.getReplies().isEmpty()) {
+                applyBadgesToTree(c.getReplies(), badgesMap);
+            }
         }
     }
 
@@ -51,6 +97,8 @@ public class CommentController {
                 // If comment is auto-approved (e.g. staff), this enqueues push; if not approved yet, it silently returns
                 webPushOutboxService.enqueueCommentReplyNotification(newCommentId);
             }
+            UUID uid = personRepository.findUserIdByCookie(cookie);
+            if (uid != null) badgeService.evaluateUserBadges(uid);
             return ResponseEntity.ok().build();
         } catch (RuntimeException e) {
             if (e.getMessage() != null && e.getMessage().contains("Unauthorized or Banned")) {
@@ -73,6 +121,8 @@ public class CommentController {
 
         try {
             commentRepository.likeComment(commentId, cookie);
+            UUID uid = personRepository.findUserIdByCookie(cookie);
+            if (uid != null) badgeService.evaluateUserBadges(uid);
             return ResponseEntity.ok().build();
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();

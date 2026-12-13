@@ -37,7 +37,7 @@
         rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-    <link rel="stylesheet" href="/watch/css/watch.css">
+    <link rel="stylesheet" href="/watch/css/watch.css?v=3">
     <link rel="stylesheet" href="/watch/css/responsive.css">
     <link rel="stylesheet" href="/elements/premium-modals.css">
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest" defer></script>
@@ -369,7 +369,17 @@
             </div>
 
             <div class="info-bar">
-                <span id="videoInfo"></span>
+                <div class="watch-info-left">
+                    <span id="videoInfo"></span>
+                    <div class="watch-status-pills" id="watch-status-pills" style="display: none;">
+                        <button type="button" class="watch-status-btn" data-status="WATCHING" title="İzliyorum">
+                            <i class="fas fa-play-circle"></i><span>İzliyorum</span>
+                        </button>
+                        <button type="button" class="watch-status-btn" data-status="COMPLETED" title="Tamamladım">
+                            <i class="fas fa-check-circle"></i><span>Tamamladım</span>
+                        </button>
+                    </div>
+                </div>
                 <button class="glow-button"><i class="fas fa-plus"></i> İstek Listesine Ekle</button>
             </div>
 
@@ -622,7 +632,7 @@
         </p>
     </footer>
     <script src="/elements/heartbeat.js"></script>
-    <script type="module" src="/watch/js/watch.js?v=3"></script>
+    <script type="module" src="/watch/js/watch.js?v=6"></script>
     <!-- Social Bar Top Offset & Text Cleaner -->
     <script>
         (function () {

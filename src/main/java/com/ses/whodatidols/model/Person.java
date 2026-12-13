@@ -1,5 +1,6 @@
 package com.ses.whodatidols.model;
 
+import java.time.Instant;
 import java.util.UUID;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -15,6 +16,15 @@ public class Person {
     private String role;
     private boolean allowMessages = true;
     private boolean isVerified = false;
+    private String bio;
+    private Instant createdAt;
+    private boolean showWatchHistory = true;
+    private boolean showLists = true;
+    private boolean showComments = true;
+    private boolean showRequests = true;
+    private boolean isProfilePublic = true;
+    private String avatarFrame;
+    private String profileTitle;
 
     // Default constructor
     public Person() {
@@ -117,5 +127,78 @@ public class Person {
 
     public void setVerified(boolean verified) {
         isVerified = verified;
+    }
+
+    public String getBio() {
+        return bio;
+    }
+
+    public void setBio(String bio) {
+        this.bio = bio;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public boolean isShowWatchHistory() {
+        return showWatchHistory;
+    }
+
+    public void setShowWatchHistory(boolean showWatchHistory) {
+        this.showWatchHistory = showWatchHistory;
+    }
+
+    public boolean isShowLists() {
+        return showLists;
+    }
+
+    public void setShowLists(boolean showLists) {
+        this.showLists = showLists;
+    }
+
+    public boolean isShowComments() {
+        return showComments;
+    }
+
+    public void setShowComments(boolean showComments) {
+        this.showComments = showComments;
+    }
+
+    public boolean isShowRequests() {
+        return showRequests;
+    }
+
+    public void setShowRequests(boolean showRequests) {
+        this.showRequests = showRequests;
+    }
+
+    @JsonProperty("isProfilePublic")
+    public boolean isProfilePublic() {
+        return isProfilePublic;
+    }
+
+    public void setProfilePublic(boolean profilePublic) {
+        isProfilePublic = profilePublic;
+    }
+
+    public String getAvatarFrame() {
+        return avatarFrame;
+    }
+
+    public void setAvatarFrame(String avatarFrame) {
+        this.avatarFrame = avatarFrame;
+    }
+
+    public String getProfileTitle() {
+        return profileTitle;
+    }
+
+    public void setProfileTitle(String profileTitle) {
+        this.profileTitle = profileTitle;
     }
 }

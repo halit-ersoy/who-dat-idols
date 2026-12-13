@@ -1134,21 +1134,6 @@ public class HomeController {
         }
     }
 
-    @GetMapping("/profile")
-    public ResponseEntity<Resource> getProfilePage() {
-        try {
-            Resource htmlPage = new ClassPathResource("static/profile/html/profile.html");
-            if (!htmlPage.exists()) {
-                return ResponseEntity.notFound().build();
-            }
-            return ResponseEntity.ok()
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_HTML_VALUE)
-                    .body(htmlPage);
-        } catch (Exception e) {
-            return ResponseEntity.status(500).build();
-        }
-    }
-
     @GetMapping("/bl-dizileri")
     public ResponseEntity<Void> redirectToBlDizi(@CookieValue(name = "wdiAuth", required = false) String cookie) {
         String target = "https://bldizi.com";

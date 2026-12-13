@@ -3,6 +3,7 @@ package com.ses.whodatidols.controller;
 import com.ses.whodatidols.model.ContentRequest;
 import com.ses.whodatidols.repository.ContentRequestRepository;
 import com.ses.whodatidols.repository.PersonRepository;
+import com.ses.whodatidols.service.BadgeService;
 import com.ses.whodatidols.service.TmdbService;
 import com.ses.whodatidols.service.TvMazeService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,18 +27,21 @@ public class ContentRequestController {
     private final TmdbService tmdbService;
     private final TvMazeService tvMazeService;
     private final JdbcTemplate jdbcTemplate;
+    private final BadgeService badgeService;
 
     @Autowired
     public ContentRequestController(ContentRequestRepository contentRequestRepository,
                                     PersonRepository personRepository,
                                     TmdbService tmdbService,
                                     TvMazeService tvMazeService,
-                                    JdbcTemplate jdbcTemplate) {
+                                    JdbcTemplate jdbcTemplate,
+                                    BadgeService badgeService) {
         this.contentRequestRepository = contentRequestRepository;
         this.personRepository = personRepository;
         this.tmdbService = tmdbService;
         this.tvMazeService = tvMazeService;
         this.jdbcTemplate = jdbcTemplate;
+        this.badgeService = badgeService;
     }
 
     @GetMapping("/requests")
@@ -209,6 +213,10 @@ public class ContentRequestController {
 
             ContentRequest created = contentRequestRepository.createRequest(
                     userId, nickname, title, contentType, posterUrl, releaseYear, tmdbId, tvmazeId, description);
+
+            try {
+                badgeService.evaluateUserBadges(userId);
+            } catch (Exception ignored) {}
 
             return ResponseEntity.ok(Map.of("success", true, "data", created));
         } catch (Exception e) {
