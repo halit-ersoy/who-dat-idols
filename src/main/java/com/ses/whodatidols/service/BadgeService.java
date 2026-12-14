@@ -129,12 +129,17 @@ public class BadgeService {
     }
 
     public List<String> evaluateUserBadges(UUID userId) {
+        return evaluateUserBadges(userId, "whodatidols");
+    }
+
+    public List<String> evaluateUserBadges(UUID userId, String platform) {
         if (userId == null) return Collections.emptyList();
         badgeRepository.ensureSchema();
+        boolean bl = isBldiziPlatform(platform);
 
-        Map<String, Integer> progress = computeProgressMap(userId);
-        Set<String> unlocked = badgeRepository.getUnlockedBadgeCodes(userId);
-        Set<String> revoked = badgeRepository.getRevokedBadgeCodes(userId);
+        Map<String, Integer> progress = computeProgressMap(userId, platform);
+        Set<String> unlocked = bl ? badgeRepository.getUnlockedBadgeCodes(userId, "bldizi") : badgeRepository.getUnlockedBadgeCodes(userId);
+        Set<String> revoked = bl ? badgeRepository.getRevokedBadgeCodes(userId, "bldizi") : badgeRepository.getRevokedBadgeCodes(userId);
         List<String> newlyUnlocked = new ArrayList<>();
 
         // Pass 1: Standard & event-based badges (non-meta)
@@ -143,7 +148,10 @@ public class BadgeService {
             if (revoked.contains(def.code())) continue;
             int current = progress.getOrDefault(def.code(), 0);
             if (current >= def.targetValue() && !unlocked.contains(def.code())) {
-                if (badgeRepository.unlockBadge(userId, def.code())) {
+                boolean added = bl
+                        ? badgeRepository.unlockBadge(userId, def.code(), "bldizi")
+                        : badgeRepository.unlockBadge(userId, def.code());
+                if (added) {
                     unlocked.add(def.code());
                     newlyUnlocked.add(def.code());
                 }
@@ -153,14 +161,20 @@ public class BadgeService {
         // Pass 2: Meta badges (collector >= 20, badge_master >= 50, perfect_collection = all common non-special badges)
         int totalUnlockedCount = unlocked.size();
         if (totalUnlockedCount >= 20 && !unlocked.contains("collector") && !revoked.contains("collector")) {
-            if (badgeRepository.unlockBadge(userId, "collector")) {
+            boolean added = bl
+                    ? badgeRepository.unlockBadge(userId, "collector", "bldizi")
+                    : badgeRepository.unlockBadge(userId, "collector");
+            if (added) {
                 unlocked.add("collector");
                 newlyUnlocked.add("collector");
                 totalUnlockedCount++;
             }
         }
         if (totalUnlockedCount >= 50 && !unlocked.contains("badge_master") && !revoked.contains("badge_master")) {
-            if (badgeRepository.unlockBadge(userId, "badge_master")) {
+            boolean added = bl
+                    ? badgeRepository.unlockBadge(userId, "badge_master", "bldizi")
+                    : badgeRepository.unlockBadge(userId, "badge_master");
+            if (added) {
                 unlocked.add("badge_master");
                 newlyUnlocked.add("badge_master");
             }
@@ -170,7 +184,10 @@ public class BadgeService {
                 .filter(b -> !b.special() && !"perfect_collection".equals(b.code()))
                 .allMatch(b -> unlocked.contains(b.code()));
         if (allCommonUnlocked && !unlocked.contains("perfect_collection") && !revoked.contains("perfect_collection")) {
-            if (badgeRepository.unlockBadge(userId, "perfect_collection")) {
+            boolean added = bl
+                    ? badgeRepository.unlockBadge(userId, "perfect_collection", "bldizi")
+                    : badgeRepository.unlockBadge(userId, "perfect_collection");
+            if (added) {
                 unlocked.add("perfect_collection");
                 newlyUnlocked.add("perfect_collection");
             }
@@ -180,13 +197,20 @@ public class BadgeService {
     }
 
     public Map<String, Object> getBadgesForProfile(UUID userId) {
+        return getBadgesForProfile(userId, "whodatidols");
+    }
+
+    public Map<String, Object> getBadgesForProfile(UUID userId, String platform) {
         if (userId == null) {
             return Collections.emptyMap();
         }
-        evaluateUserBadges(userId);
+        boolean bl = isBldiziPlatform(platform);
+        evaluateUserBadges(userId, platform);
 
-        Map<String, Integer> progress = computeProgressMap(userId);
-        List<Map<String, Object>> unlockedRows = badgeRepository.getUserBadgesRaw(userId);
+        Map<String, Integer> progress = computeProgressMap(userId, platform);
+        List<Map<String, Object>> unlockedRows = bl
+                ? badgeRepository.getUserBadgesRaw(userId, "bldizi")
+                : badgeRepository.getUserBadgesRaw(userId);
 
         Map<String, Map<String, Object>> unlockedByCode = new HashMap<>();
         for (Map<String, Object> r : unlockedRows) {
@@ -299,7 +323,14 @@ public class BadgeService {
     }
 
     public Map<String, Object> getCosmeticsForUser(UUID userId, String selectedFrame, String selectedTitle) {
-        Set<String> unlocked = userId != null ? badgeRepository.getUnlockedBadgeCodes(userId) : Collections.emptySet();
+        return getCosmeticsForUser(userId, selectedFrame, selectedTitle, "whodatidols");
+    }
+
+    public Map<String, Object> getCosmeticsForUser(UUID userId, String selectedFrame, String selectedTitle, String platform) {
+        boolean bl = isBldiziPlatform(platform);
+        Set<String> unlocked = userId != null
+                ? (bl ? badgeRepository.getUnlockedBadgeCodes(userId, "bldizi") : badgeRepository.getUnlockedBadgeCodes(userId))
+                : Collections.emptySet();
 
         List<Map<String, Object>> framesList = new ArrayList<>();
         String resolvedActiveFrame = null;
@@ -374,8 +405,14 @@ public class BadgeService {
     }
 
     public Map<String, Integer> computeProgressMap(UUID userId) {
+        return computeProgressMap(userId, "whodatidols");
+    }
+
+    public Map<String, Integer> computeProgressMap(UUID userId, String platform) {
         Map<String, Integer> p = new HashMap<>();
         String uid = userId.toString();
+        boolean bl = isBldiziPlatform(platform);
+        String pfx = bl ? "BLDizi_" : "";
 
         // 1. İlk Adım (registered user)
         Optional<Person> personOpt = personRepository.findById(userId);
@@ -389,18 +426,25 @@ public class BadgeService {
         p.put("veteran_member", membershipDays);
 
         // Daily activity metrics
-        int activeDays = queryInt("SELECT COUNT(*) FROM UserDailyActivity WHERE UserId = ?", uid);
-        int nightDays = queryInt("SELECT COUNT(*) FROM UserDailyActivity WHERE UserId = ? AND HasNightActivity = 1", uid);
-        int maxDailySlots = queryInt("SELECT COALESCE(MAX(VisitSlots), 0) FROM UserDailyActivity WHERE UserId = ?", uid);
-        int distinctMonths = queryInt("SELECT COUNT(DISTINCT FORMAT(ActivityDate, 'yyyy-MM')) FROM UserDailyActivity WHERE UserId = ?", uid);
+        int activeDays = queryInt("SELECT COUNT(*) FROM " + pfx + "UserDailyActivity WHERE UserId = ?", uid);
+        int nightDays = queryInt("SELECT COUNT(*) FROM " + pfx + "UserDailyActivity WHERE UserId = ? AND HasNightActivity = 1", uid);
+        int maxDailySlots = queryInt("SELECT COALESCE(MAX(VisitSlots), 0) FROM " + pfx + "UserDailyActivity WHERE UserId = ?", uid);
+        int distinctMonths = queryInt("SELECT COUNT(DISTINCT FORMAT(ActivityDate, 'yyyy-MM')) FROM " + pfx + "UserDailyActivity WHERE UserId = ?", uid);
 
         p.put("loyal_member", activeDays);
         p.put("night_owl", nightDays);
         p.put("im_here", maxDailySlots);
         p.put("like_clockwork", distinctMonths);
 
-        // Comments metrics (Who Dat Idols? content only)
-        String wdiCommentCondition = """
+        // Comments metrics (platform-scoped)
+        String commentCondition = bl ? """
+                (
+                    EXISTS (SELECT 1 FROM Movie m WHERE m.ID = c.ContentId AND (m.MovieType IN ('BL', 'GL') OR m.isBl = 1 OR EXISTS (SELECT 1 FROM MovieCategories mc WHERE mc.MovieID = m.ID AND mc.CategoryID IN (52, 63))))
+                    OR EXISTS (SELECT 1 FROM Series s WHERE s.ID = c.ContentId AND (s.SeriesType IN ('BL', 'GL') OR s.isBl = 1 OR EXISTS (SELECT 1 FROM SeriesCategories sc WHERE sc.SeriesID = s.ID AND sc.CategoryID IN (52, 63))))
+                    OR EXISTS (SELECT 1 FROM Episode e JOIN Series s_ep ON e.SeriesId = s_ep.ID WHERE e.ID = c.ContentId AND (s_ep.SeriesType IN ('BL', 'GL') OR s_ep.isBl = 1 OR EXISTS (SELECT 1 FROM SeriesCategories sc WHERE sc.SeriesID = s_ep.ID AND sc.CategoryID IN (52, 63))))
+                    OR EXISTS (SELECT 1 FROM Upcoming u WHERE u.ID = c.ContentId AND (u.isBl = 1 OR u.Genre IN ('BL', 'GL')))
+                )
+                """ : """
                 (
                     EXISTS (SELECT 1 FROM Movie m WHERE m.ID = c.ContentId AND (m.isBl = 0 OR m.isBl IS NULL))
                     OR EXISTS (SELECT 1 FROM Series s WHERE s.ID = c.ContentId AND (s.isBl = 0 OR s.isBl IS NULL))
@@ -409,9 +453,9 @@ public class BadgeService {
                 )
                 """;
 
-        int totalComments = queryInt("SELECT COUNT(*) FROM Comments c WHERE c.UserId = ? AND " + wdiCommentCondition, uid);
-        int totalLikesReceived = queryInt("SELECT COALESCE(SUM(c.LikeCount), 0) FROM Comments c WHERE c.UserId = ? AND " + wdiCommentCondition, uid);
-        int spoilerComments = queryInt("SELECT COUNT(*) FROM Comments c WHERE c.UserId = ? AND c.Spoiler = 1 AND " + wdiCommentCondition, uid);
+        int totalComments = queryInt("SELECT COUNT(*) FROM Comments c WHERE c.UserId = ? AND " + commentCondition, uid);
+        int totalLikesReceived = queryInt("SELECT COALESCE(SUM(c.LikeCount), 0) FROM Comments c WHERE c.UserId = ? AND " + commentCondition, uid);
+        int spoilerComments = queryInt("SELECT COUNT(*) FROM Comments c WHERE c.UserId = ? AND c.Spoiler = 1 AND " + commentCondition, uid);
         int maxCommentsSameDayDistinctContent = queryInt("""
                 SELECT COALESCE(MAX(cnt), 0) FROM (
                     SELECT COUNT(DISTINCT c.ContentId) AS cnt
@@ -419,13 +463,13 @@ public class BadgeService {
                     WHERE c.UserId = ? AND %s
                     GROUP BY CAST(c.CreatedAt AS DATE)
                 ) T
-                """.formatted(wdiCommentCondition), uid);
+                """.formatted(commentCondition), uid);
         int likedCommentsCount = queryInt("""
                 SELECT COUNT(DISTINCT cl.CommentId)
                 FROM CommentLikes cl
                 JOIN Comments c ON cl.CommentId = c.ID
                 WHERE cl.UserId = ? AND %s
-                """.formatted(wdiCommentCondition), uid);
+                """.formatted(commentCondition), uid);
 
         p.put("comment_master", totalComments);
         p.put("legend_contributor", totalComments);
@@ -435,15 +479,15 @@ public class BadgeService {
         p.put("keyboard_monster", likedCommentsCount);
 
         // Content visit & discovery metrics
-        int distinctContentVisits = queryInt("SELECT COUNT(DISTINCT ContentId) FROM UserContentVisit WHERE UserId = ?", uid);
-        int maxSameContentVisits = queryInt("SELECT COALESCE(MAX(VisitCount), 0) FROM UserContentVisit WHERE UserId = ?", uid);
+        int distinctContentVisits = queryInt("SELECT COUNT(DISTINCT ContentId) FROM " + pfx + "UserContentVisit WHERE UserId = ?", uid);
+        int maxSameContentVisits = queryInt("SELECT COALESCE(MAX(VisitCount), 0) FROM " + pfx + "UserContentVisit WHERE UserId = ?", uid);
         int distinctWatchedOrVisited = queryInt("""
                 SELECT COUNT(DISTINCT ContentId) FROM (
-                    SELECT ContentId FROM UserContentVisit WHERE UserId = ?
+                    SELECT ContentId FROM %sUserContentVisit WHERE UserId = ?
                     UNION
-                    SELECT ContentId FROM UserWatchHistory WHERE UserID = ?
+                    SELECT ContentId FROM %sUserWatchHistory WHERE UserID = ?
                 ) X
-                """, uid, uid);
+                """.formatted(pfx, pfx), uid, uid);
 
         p.put("curious_eyes", maxSameContentVisits);
         p.put("died_of_curiosity", distinctContentVisits);
@@ -453,45 +497,45 @@ public class BadgeService {
         p.put("silent_follower", (totalComments == 0 && distinctWatchedOrVisited > 0) ? activeDays : 0);
 
         // 7 consecutive days exploring different content each day
-        p.put("mysterious_member", computeMaxDailyExplorationStreak(userId));
+        p.put("mysterious_member", computeMaxDailyExplorationStreak(userId, platform));
 
         // Favorites (UserLists + UserListItems)
         int favoriteItems = queryInt("""
                 SELECT COUNT(DISTINCT I.VideoID)
-                FROM UserListItems I
-                JOIN UserLists L ON I.ListID = L.ID
+                FROM %sUserListItems I
+                JOIN %sUserLists L ON I.ListID = L.ID
                 WHERE L.UserID = ?
-                """, uid);
+                """.formatted(pfx, pfx), uid);
         p.put("heart_hunter", favoriteItems);
         p.put("too_many_favorites", favoriteItems);
 
         // Watch history (episodes, marathoner, dropper)
-        int episodesWatched = queryInt("SELECT COUNT(*) FROM UserWatchHistory WHERE UserID = ? AND ContentType = 'episode'", uid);
+        int episodesWatched = queryInt("SELECT COUNT(*) FROM " + pfx + "UserWatchHistory WHERE UserID = ? AND ContentType = 'episode'", uid);
         int maxEpisodesOneDay = queryInt("""
                 SELECT COALESCE(MAX(cnt), 0) FROM (
                     SELECT COUNT(*) AS cnt
-                    FROM UserWatchHistory
+                    FROM %sUserWatchHistory
                     WHERE UserID = ? AND ContentType = 'episode'
                     GROUP BY CAST(WatchedAt AS DATE)
                 ) T
-                """, uid);
+                """.formatted(pfx), uid);
         int droppedSeriesCount = queryInt("""
                 SELECT COUNT(*) FROM (
                     SELECT E.SeriesId
-                    FROM UserWatchHistory H
+                    FROM %sUserWatchHistory H
                     JOIN Episode E ON H.ContentId = E.ID AND H.ContentType = 'episode'
                     WHERE H.UserID = ?
                     GROUP BY E.SeriesId
                     HAVING COUNT(DISTINCT E.ID) < (SELECT COUNT(*) FROM Episode E2 WHERE E2.SeriesId = E.SeriesId)
                        AND DATEDIFF(DAY, MAX(H.WatchedAt), GETDATE()) >= 7
                 ) D
-                """, uid);
+                """.formatted(pfx), uid);
 
         p.put("episode_hunter", episodesWatched);
         p.put("marathoner", maxEpisodesOneDay);
         p.put("dropper", droppedSeriesCount);
 
-        // Social butterfly (10 different users interacted with via DM, WDI comment replies, or WDI comment likes)
+        // Social butterfly (10 different users interacted with via DM, comment replies, or comment likes)
         int socialInteractions = queryInt("""
                 SELECT COUNT(DISTINCT OtherUser) FROM (
                     SELECT ReceiverID AS OtherUser FROM UserMessages WHERE SenderID = ?
@@ -510,43 +554,58 @@ public class BadgeService {
                     WHERE cl.UserId = ? AND c.UserId IS NOT NULL AND %s
                 ) S
                 WHERE OtherUser != ?
-                """.formatted(wdiCommentCondition, wdiCommentCondition), uid, uid, uid, uid, uid);
+                """.formatted(commentCondition, commentCondition), uid, uid, uid, uid, uid);
         p.put("social_butterfly", socialInteractions);
 
         // Content requests & Series ratings
-        int requestsCount = queryInt("SELECT COUNT(*) FROM ContentRequest WHERE UserId = ? AND (IsBl = 0 OR IsBl IS NULL) AND (LOWER(COALESCE(Platform, 'whodatidols')) = 'whodatidols')", uid);
-        int ratedSeriesCount = queryInt("SELECT COUNT(DISTINCT SeriesId) FROM SeriesRating WHERE UserId = ?", uid);
+        String reqFilter = bl
+                ? "(IsBl = 1 OR LOWER(COALESCE(Platform, '')) = 'bldizi')"
+                : "(IsBl = 0 OR IsBl IS NULL) AND (LOWER(COALESCE(Platform, 'whodatidols')) = 'whodatidols')";
+        int requestsCount = queryInt("SELECT COUNT(*) FROM ContentRequest WHERE UserId = ? AND " + reqFilter, uid);
+        int ratedSeriesCount = queryInt("SELECT COUNT(DISTINCT SeriesId) FROM " + pfx + "SeriesRating WHERE UserId = ?", uid);
         p.put("request_hunter", requestsCount);
         p.put("reviewer", ratedSeriesCount);
 
         // Event-driven / Secret / Special badges
-        p.put("first_discovery", badgeRepository.hasEvent(userId, "FIRST_DISCOVERY") ? 1 : 0);
-        p.put("one_more_episode", badgeRepository.hasEvent(userId, "ONE_MORE_EPISODE") ? 1 : 0);
-        p.put("secret_door", badgeRepository.hasEvent(userId, "SECRET_DOOR") ? 1 : 0);
-        p.put("cipher_solver", badgeRepository.hasEvent(userId, "CIPHER_SOLVER") ? 1 : 0);
-        p.put("treasure_hunter", badgeRepository.countEventsByPrefix(userId, "TREASURE_TASK_")
+        p.put("first_discovery", hasPlatformEvent(userId, "FIRST_DISCOVERY", bl) ? 1 : 0);
+        p.put("one_more_episode", hasPlatformEvent(userId, "ONE_MORE_EPISODE", bl) ? 1 : 0);
+        p.put("secret_door", hasPlatformEvent(userId, "SECRET_DOOR", bl) ? 1 : 0);
+        p.put("cipher_solver", hasPlatformEvent(userId, "CIPHER_SOLVER", bl) ? 1 : 0);
+        int treasureEvents = bl
+                ? badgeRepository.countEventsByPrefix(userId, "TREASURE_TASK_", "bldizi")
+                : badgeRepository.countEventsByPrefix(userId, "TREASURE_TASK_");
+        p.put("treasure_hunter", treasureEvents
                 + (personOpt.isPresent() && personOpt.get().getBio() != null && !personOpt.get().getBio().isBlank() ? 1 : 0));
-        p.put("lucky_star", badgeRepository.hasEvent(userId, "LUCKY_STAR") ? 1 : 0);
-        p.put("founders_favorite", badgeRepository.hasEvent(userId, "FOUNDERS_FAVORITE") ? 1 : 0);
+        p.put("lucky_star", hasPlatformEvent(userId, "LUCKY_STAR", bl) ? 1 : 0);
+        p.put("founders_favorite", hasPlatformEvent(userId, "FOUNDERS_FAVORITE", bl) ? 1 : 0);
 
-        boolean hasJan1 = badgeRepository.hasEvent(userId, "NEW_YEAR_FIRST")
-                || queryInt("SELECT COUNT(*) FROM UserDailyActivity WHERE UserId = ? AND MONTH(ActivityDate) = 1 AND DAY(ActivityDate) = 1", uid) > 0;
-        boolean hasDec31 = badgeRepository.hasEvent(userId, "YEAR_END_GUEST")
-                || queryInt("SELECT COUNT(*) FROM UserDailyActivity WHERE UserId = ? AND MONTH(ActivityDate) = 12 AND DAY(ActivityDate) = 31", uid) > 0;
+        boolean hasJan1 = hasPlatformEvent(userId, "NEW_YEAR_FIRST", bl)
+                || queryInt("SELECT COUNT(*) FROM " + pfx + "UserDailyActivity WHERE UserId = ? AND MONTH(ActivityDate) = 1 AND DAY(ActivityDate) = 1", uid) > 0;
+        boolean hasDec31 = hasPlatformEvent(userId, "YEAR_END_GUEST", bl)
+                || queryInt("SELECT COUNT(*) FROM " + pfx + "UserDailyActivity WHERE UserId = ? AND MONTH(ActivityDate) = 12 AND DAY(ActivityDate) = 31", uid) > 0;
         p.put("new_year_first", hasJan1 ? 1 : 0);
         p.put("year_end_guest", hasDec31 ? 1 : 0);
 
         return p;
     }
 
-    private int computeMaxDailyExplorationStreak(UUID userId) {
+    private boolean hasPlatformEvent(UUID userId, String key, boolean bl) {
+        return bl ? badgeRepository.hasEvent(userId, key, "bldizi") : badgeRepository.hasEvent(userId, key);
+    }
+
+    private boolean isBldiziPlatform(String platform) {
+        return platform != null && ("bldizi".equalsIgnoreCase(platform.trim()) || "bl".equalsIgnoreCase(platform.trim()));
+    }
+
+    private int computeMaxDailyExplorationStreak(UUID userId, String platform) {
+        String visitTbl = isBldiziPlatform(platform) ? "BLDizi_UserContentVisit" : "UserContentVisit";
         try {
             List<LocalDate> dates = jdbcTemplate.query("""
                     SELECT DISTINCT CAST(FirstVisitedAt AS DATE) AS VisitDate
-                    FROM UserContentVisit
+                    FROM %s
                     WHERE UserId = ?
                     ORDER BY VisitDate ASC
-                    """, (rs, rowNum) -> rs.getDate("VisitDate").toLocalDate(), userId.toString());
+                    """.formatted(visitTbl), (rs, rowNum) -> rs.getDate("VisitDate").toLocalDate(), userId.toString());
 
             if (dates.isEmpty()) return 0;
             int maxStreak = 1;
@@ -579,29 +638,50 @@ public class BadgeService {
     }
 
     public boolean adminGrantBadge(UUID userId, String badgeCode) {
+        return adminGrantBadge(userId, badgeCode, "whodatidols");
+    }
+
+    public boolean adminGrantBadge(UUID userId, String badgeCode, String platform) {
         if (userId == null || badgeCode == null || !BadgeCatalog.BY_CODE.containsKey(badgeCode)) {
             throw new IllegalArgumentException("Geçersiz rozet kodu veya kullanıcı.");
         }
-        boolean granted = badgeRepository.adminGrantBadge(userId, badgeCode);
-        evaluateUserBadges(userId);
+        boolean bl = isBldiziPlatform(platform);
+        boolean granted = bl
+                ? badgeRepository.adminGrantBadge(userId, badgeCode, "bldizi")
+                : badgeRepository.adminGrantBadge(userId, badgeCode);
+        evaluateUserBadges(userId, platform);
         return granted;
     }
 
     public boolean adminRevokeBadge(UUID userId, String badgeCode) {
+        return adminRevokeBadge(userId, badgeCode, "whodatidols");
+    }
+
+    public boolean adminRevokeBadge(UUID userId, String badgeCode, String platform) {
         if (userId == null || badgeCode == null || !BadgeCatalog.BY_CODE.containsKey(badgeCode)) {
             throw new IllegalArgumentException("Geçersiz rozet kodu veya kullanıcı.");
         }
-        return badgeRepository.adminRevokeBadge(userId, badgeCode);
+        return isBldiziPlatform(platform)
+                ? badgeRepository.adminRevokeBadge(userId, badgeCode, "bldizi")
+                : badgeRepository.adminRevokeBadge(userId, badgeCode);
     }
 
     public Map<String, Object> getAdminUserBadges(UUID userId) {
+        return getAdminUserBadges(userId, "whodatidols");
+    }
+
+    public Map<String, Object> getAdminUserBadges(UUID userId, String platform) {
         Optional<Person> personOpt = personRepository.findById(userId);
         if (personOpt.isEmpty()) {
             throw new IllegalArgumentException("Kullanıcı bulunamadı.");
         }
         Person p = personOpt.get();
-        Map<String, Object> badgesData = getBadgesForProfile(userId);
-        Set<String> revokedCodes = badgeRepository.getRevokedBadgeCodes(userId);
+        boolean bl = isBldiziPlatform(platform);
+        String normalizedPlatform = bl ? "bldizi" : "whodatidols";
+        Map<String, Object> badgesData = getBadgesForProfile(userId, normalizedPlatform);
+        Set<String> revokedCodes = bl
+                ? badgeRepository.getRevokedBadgeCodes(userId, "bldizi")
+                : badgeRepository.getRevokedBadgeCodes(userId);
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> items = (List<Map<String, Object>>) badgesData.getOrDefault("items", Collections.emptyList());
@@ -624,12 +704,26 @@ public class BadgeService {
         userSummary.put("role", p.getRole());
         userSummary.put("isVerified", p.isVerified());
 
-        Map<String, Object> cosmetics = getCosmeticsForUser(userId, p.getAvatarFrame(), p.getProfileTitle());
+        String frameCode = p.getAvatarFrame();
+        String titleCode = p.getProfileTitle();
+        if (bl) {
+            frameCode = null;
+            titleCode = null;
+            try {
+                Map<String, Object> blCos = jdbcTemplate.queryForMap(
+                        "SELECT blAvatarFrame, blProfileTitle FROM [Person] WHERE ID = ?", userId.toString());
+                frameCode = blCos.get("blAvatarFrame") != null ? String.valueOf(blCos.get("blAvatarFrame")) : null;
+                titleCode = blCos.get("blProfileTitle") != null ? String.valueOf(blCos.get("blProfileTitle")) : null;
+            } catch (Exception ignored) {}
+        }
+
+        Map<String, Object> cosmetics = getCosmeticsForUser(userId, frameCode, titleCode, normalizedPlatform);
         userSummary.put("avatarFrame", cosmetics.get("activeFrame"));
         userSummary.put("profileTitle", cosmetics.get("activeTitle"));
 
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("success", true);
+        res.put("platform", normalizedPlatform);
         res.put("user", userSummary);
         res.put("unlockedCount", badgesData.get("unlockedCount"));
         res.put("totalCount", badgesData.get("totalCount"));

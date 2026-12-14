@@ -240,4 +240,48 @@ class BadgeControllerTest {
                 .andExpect(jsonPath("$.grantedUsers[0]").value("halit"))
                 .andExpect(jsonPath("$.notFoundUsers[0]").value("olmayan"));
     }
+
+    @Test
+    void adminBadgeControlEndpointsRouteBlDiziPlatformCorrectly() throws Exception {
+        UUID userId = UUID.randomUUID();
+        Person user = new Person();
+        user.setId(userId);
+        user.setNickname("blfan");
+
+        when(personRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(badgeService.getAdminUserBadges(userId, "bldizi")).thenReturn(new java.util.LinkedHashMap<>(Map.of(
+                "success", true,
+                "platform", "bldizi",
+                "unlockedCount", 2,
+                "totalCount", 37
+        )));
+        when(badgeService.adminGrantBadge(userId, "lucky_star", "bldizi")).thenReturn(true);
+        when(badgeService.adminRevokeBadge(userId, "lucky_star", "bldizi")).thenReturn(true);
+
+        mockMvc.perform(get("/admin/badges/user/" + userId).param("platform", "bldizi"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.platform").value("bldizi"));
+
+        mockMvc.perform(post("/admin/badges/grant")
+                        .contentType("application/json")
+                        .content("{\"userId\":\"" + userId + "\",\"badgeCode\":\"lucky_star\",\"platform\":\"bldizi\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.newlyGranted").value(true));
+
+        mockMvc.perform(post("/admin/badges/revoke")
+                        .contentType("application/json")
+                        .content("{\"userId\":\"" + userId + "\",\"badgeCode\":\"lucky_star\",\"platform\":\"bldizi\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.removed").value(true));
+
+        mockMvc.perform(post("/admin/badges/recalculate/" + userId).param("platform", "bldizi"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.platform").value("bldizi"));
+
+        verify(badgeService).evaluateUserBadges(userId, "bldizi");
+    }
 }

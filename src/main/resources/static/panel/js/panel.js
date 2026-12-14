@@ -10319,6 +10319,7 @@ document.addEventListener('DOMContentLoaded', function () {
     let activeBadgeUserId = null;
     let activeBadgePayload = null;
     let modalStatusFilter = 'ALL';
+    let activeBadgePlatform = 'whodatidols';
 
     function esc(val) {
         if (val === null || val === undefined) return '';
@@ -10372,6 +10373,20 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
 
+        document.querySelectorAll('#userBadgePlatformTabs .ubm-platform-tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                const nextPlatform = tab.dataset.platform || 'whodatidols';
+                if (nextPlatform === activeBadgePlatform) return;
+                activeBadgePlatform = nextPlatform;
+                document.querySelectorAll('#userBadgePlatformTabs .ubm-platform-tab').forEach(t => {
+                    t.classList.toggle('active', t.dataset.platform === activeBadgePlatform);
+                });
+                if (activeBadgeUserId) {
+                    loadUserBadges(activeBadgeUserId, activeBadgePlatform);
+                }
+            });
+        });
+
         document.querySelectorAll('#userBadgeStatusTabs .ubm-status-tab').forEach(tab => {
             tab.addEventListener('click', () => {
                 document.querySelectorAll('#userBadgeStatusTabs .ubm-status-tab').forEach(t => t.classList.remove('active'));
@@ -10411,36 +10426,20 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     };
 
-    window.openUserBadgesInAdmin = async function (userId) {
+    async function loadUserBadges(userId, platform) {
         if (!userId) return;
-        initUserBadgesModalControls();
-        activeBadgeUserId = userId;
-        modalStatusFilter = 'ALL';
-
-        document.querySelectorAll('#userBadgeStatusTabs .ubm-status-tab').forEach(t => {
-            t.classList.toggle('active', t.dataset.status === 'ALL');
-        });
-        const textInput = document.getElementById('userBadgeFilterText');
-        const catSelect = document.getElementById('userBadgeFilterCategory');
-        if (textInput) textInput.value = '';
-        if (catSelect) catSelect.value = 'ALL';
-        showModalNotice('');
-
-        const modal = document.getElementById('userBadgesModal');
         const heroEl = document.getElementById('userBadgesModalHero');
         const gridEl = document.getElementById('userBadgesModalGrid');
         const subEl = document.getElementById('userBadgesModalSubtitle');
 
-        if (modal) {
-            modal.style.display = 'flex';
-            modal.classList.add('active');
-        }
+        activeBadgePayload = null;
+        showModalNotice('');
         if (subEl) subEl.textContent = 'Yükleniyor...';
         if (heroEl) heroEl.innerHTML = '<div style="color:var(--text-muted); font-size:0.88rem;"><i class="fas fa-spinner fa-spin"></i> Kullanıcı bilgileri getiriliyor...</div>';
         if (gridEl) gridEl.innerHTML = '<div class="ubm-empty-state"><i class="fas fa-spinner fa-spin"></i> Rozetler yükleniyor...</div>';
 
         try {
-            const res = await fetch(`/admin/badges/user/${encodeURIComponent(userId)}`);
+            const res = await fetch(`/admin/badges/user/${encodeURIComponent(userId)}?platform=${encodeURIComponent(platform || 'whodatidols')}`);
             const data = await res.json();
             if (!res.ok || !data.success) {
                 if (gridEl) gridEl.innerHTML = '<div class="ubm-empty-state">Kullanıcı rozetleri yüklenemedi.</div>';
@@ -10453,6 +10452,32 @@ document.addEventListener('DOMContentLoaded', function () {
         } catch (err) {
             if (gridEl) gridEl.innerHTML = '<div class="ubm-empty-state">Sunucu ile bağlantı kurulamadı.</div>';
         }
+    }
+
+    window.openUserBadgesInAdmin = async function (userId) {
+        if (!userId) return;
+        initUserBadgesModalControls();
+        activeBadgeUserId = userId;
+        modalStatusFilter = 'ALL';
+        activeBadgePlatform = 'whodatidols';
+
+        document.querySelectorAll('#userBadgePlatformTabs .ubm-platform-tab').forEach(t => {
+            t.classList.toggle('active', t.dataset.platform === 'whodatidols');
+        });
+        document.querySelectorAll('#userBadgeStatusTabs .ubm-status-tab').forEach(t => {
+            t.classList.toggle('active', t.dataset.status === 'ALL');
+        });
+        const textInput = document.getElementById('userBadgeFilterText');
+        const catSelect = document.getElementById('userBadgeFilterCategory');
+        if (textInput) textInput.value = '';
+        if (catSelect) catSelect.value = 'ALL';
+
+        const modal = document.getElementById('userBadgesModal');
+        if (modal) {
+            modal.style.display = 'flex';
+            modal.classList.add('active');
+        }
+        await loadUserBadges(userId, activeBadgePlatform);
     };
 
     function renderModalHero(data) {
@@ -10461,6 +10486,11 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!heroEl || !data || !data.user) return;
 
         const u = data.user;
+        const platform = data.platform || activeBadgePlatform;
+        const platformLabel = platform === 'bldizi' ? 'BL Dizi' : 'Who Dat Idols?';
+        const profileUrl = platform === 'bldizi'
+            ? `https://bldizi.com/profile/${encodeURIComponent(u.nickname)}`
+            : `/profile/${encodeURIComponent(u.nickname)}`;
         const fullName = `${u.name || ''} ${u.surname || ''}`.trim();
         const frameName = u.avatarFrame && u.avatarFrame.name ? u.avatarFrame.name : 'Yok';
         const titleName = u.profileTitle && u.profileTitle.name ? u.profileTitle.name : 'Yok';
@@ -10469,7 +10499,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const pct = data.completionPercent ?? 0;
 
         if (subEl) {
-            subEl.textContent = `@${u.nickname} kullanıcısının rozetlerini verin, geri alın veya yeniden hesaplayın.`;
+            subEl.textContent = `@${u.nickname} kullanıcısının ${platformLabel} rozetlerini verin, geri alın veya yeniden hesaplayın.`;
         }
 
         heroEl.innerHTML = `
@@ -10480,6 +10510,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         <span>@${esc(u.nickname)}</span>
                         ${fullName ? `<span style="font-weight:500; font-size:0.86rem; color:var(--text-muted);">(${esc(fullName)})</span>` : ''}
                         <span class="ubm-pill">${esc(u.role || 'USER')}</span>
+                        <span class="ubm-pill">${esc(platformLabel)}</span>
                     </div>
                     <div class="ubm-hero-sub">
                         Çerçeve: <strong style="color:#fff;">${esc(frameName)}</strong> • Unvan: <strong style="color:#fff;">${esc(titleName)}</strong>
@@ -10496,7 +10527,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 </div>
             </div>
             <div class="ubm-hero-actions">
-                <a href="/profile/${encodeURIComponent(u.nickname)}" target="_blank" class="btn btn-secondary" style="padding:9px 14px; font-size:0.82rem; text-decoration:none;">
+                <a href="${profileUrl}" target="_blank" class="btn btn-secondary" style="padding:9px 14px; font-size:0.82rem; text-decoration:none;">
                     <i class="fas fa-external-link-alt"></i> Profili Aç
                 </a>
                 <button type="button" class="btn btn-primary" id="ubmRecalculateBtn" style="padding:9px 14px; font-size:0.82rem;">
@@ -10510,7 +10541,7 @@ document.addEventListener('DOMContentLoaded', function () {
             recalcBtn.addEventListener('click', async () => {
                 recalcBtn.disabled = true;
                 try {
-                    const res = await fetch(`/admin/badges/recalculate/${encodeURIComponent(u.id)}`, { method: 'POST' });
+                    const res = await fetch(`/admin/badges/recalculate/${encodeURIComponent(u.id)}?platform=${encodeURIComponent(activeBadgePlatform)}`, { method: 'POST' });
                     const updated = await res.json();
                     if (res.ok && updated.success) {
                         activeBadgePayload = updated;
@@ -10604,7 +10635,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     const res = await fetch(endpoint, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ userId: uid, badgeCode })
+                        body: JSON.stringify({ userId: uid, badgeCode, platform: activeBadgePlatform })
                     });
                     const updated = await res.json();
                     if (res.ok && updated.success) {

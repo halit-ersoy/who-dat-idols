@@ -7608,6 +7608,65 @@ input[type='checkbox']:hover {
     color: #fca5a5;
 }
 
+.ubm-platform-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ubm-platform-label {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.ubm-platform-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 11px;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ubm-platform-tab {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.ubm-platform-tab:hover {
+    color: #fff;
+}
+
+.ubm-platform-tab.active {
+    background: rgba(var(--primary-rgb), 0.2);
+    color: var(--primary);
+    box-shadow: inset 0 0 0 1px rgba(var(--primary-rgb), 0.38);
+}
+
+.ubm-platform-tab[data-platform="bldizi"].active {
+    background: rgba(255, 64, 129, 0.18);
+    color: #ff6090;
+    box-shadow: inset 0 0 0 1px rgba(255, 64, 129, 0.42);
+}
+
 .ubm-controls-bar {
     display: flex;
     align-items: center;

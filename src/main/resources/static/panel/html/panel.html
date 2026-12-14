@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="stylesheet" href="/elements/variables.css">
-    <link rel="stylesheet" href="/panel/css/panel.css?v=22">
+    <link rel="stylesheet" href="/panel/css/panel.css?v=23">
     <script src="/homepage/js/devtools-protection.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
@@ -3360,6 +3360,13 @@
             </div>
 
             <div class="modal-body ubm-body">
+                <div class="ubm-platform-bar">
+                    <span class="ubm-platform-label"><i class="fas fa-globe"></i> Platform</span>
+                    <div class="ubm-platform-tabs" id="userBadgePlatformTabs">
+                        <button type="button" class="ubm-platform-tab active" data-platform="whodatidols">Who Dat Idols?</button>
+                        <button type="button" class="ubm-platform-tab" data-platform="bldizi">BL Dizi</button>
+                    </div>
+                </div>
                 <div id="userBadgesModalHero" class="ubm-user-hero"></div>
                 <div id="userBadgesModalNotice" class="ubm-notice" style="display: none;"></div>
 
@@ -3856,7 +3863,7 @@
         </div>
     </div>
 
-    <script src="/panel/js/panel.js?v=21"></script>
+    <script src="/panel/js/panel.js?v=22"></script>
 </body>
 
 </html>

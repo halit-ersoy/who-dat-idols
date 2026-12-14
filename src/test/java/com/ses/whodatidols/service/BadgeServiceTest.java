@@ -153,4 +153,47 @@ class BadgeServiceTest {
         assertTrue(granted);
         verify(badgeRepository).adminGrantBadge(userId, "first_step");
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void adminBadgeOperationsRouteToBlDiziTablesAndCosmeticsIndependently() {
+        UUID userId = UUID.randomUUID();
+        Person person = new Person();
+        person.setId(userId);
+        person.setNickname("blfan");
+        person.setRole("USER");
+        person.setAvatarFrame("gold_collector");
+        person.setCreatedAt(Instant.now());
+
+        when(personRepository.findById(userId)).thenReturn(Optional.of(person));
+        when(badgeRepository.getUnlockedBadgeCodes(userId, "bldizi")).thenReturn(new HashSet<>(Set.of("first_step")));
+        when(badgeRepository.getRevokedBadgeCodes(userId, "bldizi")).thenReturn(new HashSet<>());
+        when(badgeRepository.getUserBadgesRaw(userId, "bldizi")).thenReturn(List.of(
+                Map.of("BadgeCode", "first_step", "IsShowcased", false)
+        ));
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(0);
+        when(jdbcTemplate.queryForMap(contains("blAvatarFrame"), eq(userId.toString()))).thenReturn(Map.of(
+                "blAvatarFrame", "neon_rookie",
+                "blProfileTitle", "title_newcomer"
+        ));
+        when(badgeRepository.adminGrantBadge(userId, "lucky_star", "bldizi")).thenReturn(true);
+        when(badgeRepository.adminRevokeBadge(userId, "lucky_star", "bldizi")).thenReturn(true);
+
+        assertTrue(badgeService.adminGrantBadge(userId, "lucky_star", "bldizi"));
+        assertTrue(badgeService.adminRevokeBadge(userId, "lucky_star", "bldizi"));
+        verify(badgeRepository).adminGrantBadge(userId, "lucky_star", "bldizi");
+        verify(badgeRepository).adminRevokeBadge(userId, "lucky_star", "bldizi");
+
+        Map<String, Object> adminData = badgeService.getAdminUserBadges(userId, "bldizi");
+        assertEquals(true, adminData.get("success"));
+        assertEquals("bldizi", adminData.get("platform"));
+        Map<String, Object> userMap = (Map<String, Object>) adminData.get("user");
+        assertNotNull(userMap);
+        assertEquals("neon_rookie", userMap.get("avatarFrame"));
+        Map<String, Object> titleMap = (Map<String, Object>) userMap.get("profileTitle");
+        assertNotNull(titleMap);
+        assertEquals("title_newcomer", titleMap.get("code"));
+        verify(badgeRepository, atLeastOnce()).getUnlockedBadgeCodes(userId, "bldizi");
+        verify(badgeRepository, atLeastOnce()).getRevokedBadgeCodes(userId, "bldizi");
+    }
 }

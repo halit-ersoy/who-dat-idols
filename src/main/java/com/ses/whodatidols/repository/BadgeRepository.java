@@ -45,83 +45,8 @@ public class BadgeRepository {
                         END
                         """);
 
-                jdbcTemplate.execute("""
-                        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='UserBadge' AND xtype='U')
-                        BEGIN
-                            CREATE TABLE UserBadge (
-                                ID UNIQUEIDENTIFIER DEFAULT NEWID() PRIMARY KEY,
-                                UserId UNIQUEIDENTIFIER NOT NULL,
-                                BadgeCode NVARCHAR(64) NOT NULL,
-                                UnlockedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
-                                Notified BIT NOT NULL DEFAULT 0,
-                                IsShowcased BIT NOT NULL DEFAULT 0,
-                                CONSTRAINT UQ_UserBadge_User_Code UNIQUE (UserId, BadgeCode),
-                                CONSTRAINT FK_UserBadge_Person FOREIGN KEY (UserId) REFERENCES Person(ID) ON DELETE CASCADE
-                            );
-                            CREATE NONCLUSTERED INDEX IX_UserBadge_User ON UserBadge(UserId, UnlockedAt DESC);
-                        END
-                        """);
-
-                jdbcTemplate.execute("""
-                        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='UserDailyActivity' AND xtype='U')
-                        BEGIN
-                            CREATE TABLE UserDailyActivity (
-                                UserId UNIQUEIDENTIFIER NOT NULL,
-                                ActivityDate DATE NOT NULL,
-                                VisitSlots INT NOT NULL DEFAULT 1,
-                                LastPingAt DATETIME2 NULL,
-                                HasNightActivity BIT NOT NULL DEFAULT 0,
-                                CONSTRAINT PK_UserDailyActivity PRIMARY KEY (UserId, ActivityDate),
-                                CONSTRAINT FK_UserDailyActivity_Person FOREIGN KEY (UserId) REFERENCES Person(ID) ON DELETE CASCADE
-                            );
-                        END
-                        """);
-
-                jdbcTemplate.execute("""
-                        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='UserContentVisit' AND xtype='U')
-                        BEGIN
-                            CREATE TABLE UserContentVisit (
-                                UserId UNIQUEIDENTIFIER NOT NULL,
-                                ContentId UNIQUEIDENTIFIER NOT NULL,
-                                ContentType NVARCHAR(20) NOT NULL DEFAULT 'content',
-                                VisitCount INT NOT NULL DEFAULT 1,
-                                FirstVisitedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
-                                LastVisitedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
-                                CONSTRAINT PK_UserContentVisit PRIMARY KEY (UserId, ContentId),
-                                CONSTRAINT FK_UserContentVisit_Person FOREIGN KEY (UserId) REFERENCES Person(ID) ON DELETE CASCADE
-                            );
-                            CREATE NONCLUSTERED INDEX IX_UserContentVisit_Content ON UserContentVisit(ContentId);
-                        END
-                        """);
-
-                jdbcTemplate.execute("""
-                        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='UserBadgeEvent' AND xtype='U')
-                        BEGIN
-                            CREATE TABLE UserBadgeEvent (
-                                ID UNIQUEIDENTIFIER DEFAULT NEWID() PRIMARY KEY,
-                                UserId UNIQUEIDENTIFIER NOT NULL,
-                                EventKey NVARCHAR(64) NOT NULL,
-                                EventData NVARCHAR(255) NULL,
-                                CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
-                                CONSTRAINT UQ_UserBadgeEvent_User_Key UNIQUE (UserId, EventKey),
-                                CONSTRAINT FK_UserBadgeEvent_Person FOREIGN KEY (UserId) REFERENCES Person(ID) ON DELETE CASCADE
-                            );
-                        END
-                        """);
-
-                jdbcTemplate.execute("""
-                        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='SeriesRating' AND xtype='U')
-                        BEGIN
-                            CREATE TABLE SeriesRating (
-                                UserId UNIQUEIDENTIFIER NOT NULL,
-                                SeriesId UNIQUEIDENTIFIER NOT NULL,
-                                Rating INT NOT NULL,
-                                UpdatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
-                                CONSTRAINT PK_SeriesRating PRIMARY KEY (UserId, SeriesId),
-                                CONSTRAINT FK_SeriesRating_Person FOREIGN KEY (UserId) REFERENCES Person(ID) ON DELETE CASCADE
-                            );
-                        END
-                        """);
+                ensurePlatformTables("");
+                ensurePlatformTables("BLDizi_");
 
                 jdbcTemplate.execute("""
                         IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='UserFollow' AND xtype='U')
@@ -137,31 +62,122 @@ public class BadgeRepository {
                         END
                         """);
 
-                jdbcTemplate.execute("""
-                        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='UserWatchStatus' AND xtype='U')
-                        BEGIN
-                            CREATE TABLE UserWatchStatus (
-                                UserId UNIQUEIDENTIFIER NOT NULL,
-                                ContentId UNIQUEIDENTIFIER NOT NULL,
-                                ContentType NVARCHAR(20) NOT NULL,
-                                Status NVARCHAR(20) NOT NULL,
-                                UpdatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
-                                CONSTRAINT PK_UserWatchStatus PRIMARY KEY (UserId, ContentId),
-                                CONSTRAINT FK_UserWatchStatus_Person FOREIGN KEY (UserId) REFERENCES Person(ID) ON DELETE CASCADE
-                            );
-                        END
-                        IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_UserWatchStatus_User' AND object_id = OBJECT_ID('UserWatchStatus'))
-                        BEGIN
-                            CREATE NONCLUSTERED INDEX IX_UserWatchStatus_User ON UserWatchStatus(UserId, Status, UpdatedAt DESC);
-                        END
-                        """);
-
                 syncBadgeDefinitions();
                 schemaEnsured = true;
             } catch (Exception e) {
                 System.err.println("BadgeRepository ensureSchema error: " + e.getMessage());
             }
         }
+    }
+
+    private void ensurePlatformTables(String pfx) {
+        jdbcTemplate.execute("""
+                IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='%sUserBadge' AND xtype='U')
+                BEGIN
+                    CREATE TABLE %sUserBadge (
+                        ID UNIQUEIDENTIFIER DEFAULT NEWID() PRIMARY KEY,
+                        UserId UNIQUEIDENTIFIER NOT NULL,
+                        BadgeCode NVARCHAR(64) NOT NULL,
+                        UnlockedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+                        Notified BIT NOT NULL DEFAULT 0,
+                        IsShowcased BIT NOT NULL DEFAULT 0,
+                        CONSTRAINT UQ_%sUserBadge_User_Code UNIQUE (UserId, BadgeCode),
+                        CONSTRAINT FK_%sUserBadge_Person FOREIGN KEY (UserId) REFERENCES Person(ID) ON DELETE CASCADE
+                    );
+                    CREATE NONCLUSTERED INDEX IX_%sUserBadge_User ON %sUserBadge(UserId, UnlockedAt DESC);
+                END
+                """.formatted(pfx, pfx, pfx, pfx, pfx, pfx));
+
+        jdbcTemplate.execute("""
+                IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='%sUserDailyActivity' AND xtype='U')
+                BEGIN
+                    CREATE TABLE %sUserDailyActivity (
+                        UserId UNIQUEIDENTIFIER NOT NULL,
+                        ActivityDate DATE NOT NULL,
+                        VisitSlots INT NOT NULL DEFAULT 1,
+                        LastPingAt DATETIME2 NULL,
+                        HasNightActivity BIT NOT NULL DEFAULT 0,
+                        CONSTRAINT PK_%sUserDailyActivity PRIMARY KEY (UserId, ActivityDate),
+                        CONSTRAINT FK_%sUserDailyActivity_Person FOREIGN KEY (UserId) REFERENCES Person(ID) ON DELETE CASCADE
+                    );
+                END
+                """.formatted(pfx, pfx, pfx, pfx));
+
+        jdbcTemplate.execute("""
+                IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='%sUserContentVisit' AND xtype='U')
+                BEGIN
+                    CREATE TABLE %sUserContentVisit (
+                        UserId UNIQUEIDENTIFIER NOT NULL,
+                        ContentId UNIQUEIDENTIFIER NOT NULL,
+                        ContentType NVARCHAR(20) NOT NULL DEFAULT 'content',
+                        VisitCount INT NOT NULL DEFAULT 1,
+                        FirstVisitedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+                        LastVisitedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+                        CONSTRAINT PK_%sUserContentVisit PRIMARY KEY (UserId, ContentId),
+                        CONSTRAINT FK_%sUserContentVisit_Person FOREIGN KEY (UserId) REFERENCES Person(ID) ON DELETE CASCADE
+                    );
+                    CREATE NONCLUSTERED INDEX IX_%sUserContentVisit_Content ON %sUserContentVisit(ContentId);
+                END
+                """.formatted(pfx, pfx, pfx, pfx, pfx, pfx));
+
+        jdbcTemplate.execute("""
+                IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='%sUserBadgeEvent' AND xtype='U')
+                BEGIN
+                    CREATE TABLE %sUserBadgeEvent (
+                        ID UNIQUEIDENTIFIER DEFAULT NEWID() PRIMARY KEY,
+                        UserId UNIQUEIDENTIFIER NOT NULL,
+                        EventKey NVARCHAR(64) NOT NULL,
+                        EventData NVARCHAR(255) NULL,
+                        CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+                        CONSTRAINT UQ_%sUserBadgeEvent_User_Key UNIQUE (UserId, EventKey),
+                        CONSTRAINT FK_%sUserBadgeEvent_Person FOREIGN KEY (UserId) REFERENCES Person(ID) ON DELETE CASCADE
+                    );
+                END
+                """.formatted(pfx, pfx, pfx, pfx));
+
+        jdbcTemplate.execute("""
+                IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='%sSeriesRating' AND xtype='U')
+                BEGIN
+                    CREATE TABLE %sSeriesRating (
+                        UserId UNIQUEIDENTIFIER NOT NULL,
+                        SeriesId UNIQUEIDENTIFIER NOT NULL,
+                        Rating INT NOT NULL,
+                        UpdatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+                        CONSTRAINT PK_%sSeriesRating PRIMARY KEY (UserId, SeriesId),
+                        CONSTRAINT FK_%sSeriesRating_Person FOREIGN KEY (UserId) REFERENCES Person(ID) ON DELETE CASCADE
+                    );
+                END
+                """.formatted(pfx, pfx, pfx, pfx));
+
+        jdbcTemplate.execute("""
+                IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='%sUserWatchStatus' AND xtype='U')
+                BEGIN
+                    CREATE TABLE %sUserWatchStatus (
+                        UserId UNIQUEIDENTIFIER NOT NULL,
+                        ContentId UNIQUEIDENTIFIER NOT NULL,
+                        ContentType NVARCHAR(20) NOT NULL,
+                        Status NVARCHAR(20) NOT NULL,
+                        UpdatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+                        CONSTRAINT PK_%sUserWatchStatus PRIMARY KEY (UserId, ContentId),
+                        CONSTRAINT FK_%sUserWatchStatus_Person FOREIGN KEY (UserId) REFERENCES Person(ID) ON DELETE CASCADE
+                    );
+                END
+                IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_%sUserWatchStatus_User' AND object_id = OBJECT_ID('%sUserWatchStatus'))
+                BEGIN
+                    CREATE NONCLUSTERED INDEX IX_%sUserWatchStatus_User ON %sUserWatchStatus(UserId, Status, UpdatedAt DESC);
+                END
+                """.formatted(pfx, pfx, pfx, pfx, pfx, pfx, pfx, pfx));
+    }
+
+    public static String normalizePlatform(String platform) {
+        if (platform != null && ("bldizi".equalsIgnoreCase(platform.trim()) || "bl".equalsIgnoreCase(platform.trim()))) {
+            return "bldizi";
+        }
+        return "whodatidols";
+    }
+
+    private String table(String baseName, String platform) {
+        return "bldizi".equals(normalizePlatform(platform)) ? "BLDizi_" + baseName : baseName;
     }
 
     private void syncBadgeDefinitions() {
@@ -250,16 +266,21 @@ public class BadgeRepository {
     }
 
     public boolean recordUniqueEvent(UUID userId, String eventKey, String eventData) {
+        return recordUniqueEvent(userId, eventKey, eventData, "whodatidols");
+    }
+
+    public boolean recordUniqueEvent(UUID userId, String eventKey, String eventData, String platform) {
         ensureSchema();
+        String eventTbl = table("UserBadgeEvent", platform);
         try {
             Integer exists = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM UserBadgeEvent WHERE UserId = ? AND EventKey = ?",
+                    "SELECT COUNT(*) FROM " + eventTbl + " WHERE UserId = ? AND EventKey = ?",
                     Integer.class, userId.toString(), eventKey);
             if (exists != null && exists > 0) {
                 return false;
             }
             jdbcTemplate.update(
-                    "INSERT INTO UserBadgeEvent (UserId, EventKey, EventData) VALUES (?, ?, ?)",
+                    "INSERT INTO " + eventTbl + " (UserId, EventKey, EventData) VALUES (?, ?, ?)",
                     userId.toString(), eventKey, eventData);
             return true;
         } catch (Exception e) {
@@ -268,10 +289,15 @@ public class BadgeRepository {
     }
 
     public boolean hasEvent(UUID userId, String eventKey) {
+        return hasEvent(userId, eventKey, "whodatidols");
+    }
+
+    public boolean hasEvent(UUID userId, String eventKey, String platform) {
         ensureSchema();
+        String eventTbl = table("UserBadgeEvent", platform);
         try {
             Integer count = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM UserBadgeEvent WHERE UserId = ? AND EventKey = ?",
+                    "SELECT COUNT(*) FROM " + eventTbl + " WHERE UserId = ? AND EventKey = ?",
                     Integer.class, userId.toString(), eventKey);
             return count != null && count > 0;
         } catch (Exception e) {
@@ -280,10 +306,15 @@ public class BadgeRepository {
     }
 
     public int countEventsByPrefix(UUID userId, String prefix) {
+        return countEventsByPrefix(userId, prefix, "whodatidols");
+    }
+
+    public int countEventsByPrefix(UUID userId, String prefix, String platform) {
         ensureSchema();
+        String eventTbl = table("UserBadgeEvent", platform);
         try {
             Integer count = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM UserBadgeEvent WHERE UserId = ? AND EventKey LIKE ?",
+                    "SELECT COUNT(*) FROM " + eventTbl + " WHERE UserId = ? AND EventKey LIKE ?",
                     Integer.class, userId.toString(), prefix + "%");
             return count != null ? count : 0;
         } catch (Exception e) {
@@ -292,24 +323,34 @@ public class BadgeRepository {
     }
 
     public Set<String> getUnlockedBadgeCodes(UUID userId) {
+        return getUnlockedBadgeCodes(userId, "whodatidols");
+    }
+
+    public Set<String> getUnlockedBadgeCodes(UUID userId, String platform) {
         ensureSchema();
+        String badgeTbl = table("UserBadge", platform);
         List<String> codes = jdbcTemplate.queryForList(
-                "SELECT BadgeCode FROM UserBadge WHERE UserId = ?",
+                "SELECT BadgeCode FROM " + badgeTbl + " WHERE UserId = ?",
                 String.class, userId.toString());
         return new HashSet<>(codes);
     }
 
     public boolean unlockBadge(UUID userId, String badgeCode) {
+        return unlockBadge(userId, badgeCode, "whodatidols");
+    }
+
+    public boolean unlockBadge(UUID userId, String badgeCode, String platform) {
         ensureSchema();
+        String badgeTbl = table("UserBadge", platform);
         try {
             Integer count = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM UserBadge WHERE UserId = ? AND BadgeCode = ?",
+                    "SELECT COUNT(*) FROM " + badgeTbl + " WHERE UserId = ? AND BadgeCode = ?",
                     Integer.class, userId.toString(), badgeCode);
             if (count != null && count > 0) {
                 return false;
             }
             jdbcTemplate.update(
-                    "INSERT INTO UserBadge (UserId, BadgeCode, UnlockedAt, Notified, IsShowcased) VALUES (?, ?, GETUTCDATE(), 0, 0)",
+                    "INSERT INTO " + badgeTbl + " (UserId, BadgeCode, UnlockedAt, Notified, IsShowcased) VALUES (?, ?, GETUTCDATE(), 0, 0)",
                     userId.toString(), badgeCode);
             return true;
         } catch (Exception e) {
@@ -318,9 +359,14 @@ public class BadgeRepository {
     }
 
     public List<Map<String, Object>> getUserBadgesRaw(UUID userId) {
+        return getUserBadgesRaw(userId, "whodatidols");
+    }
+
+    public List<Map<String, Object>> getUserBadgesRaw(UUID userId, String platform) {
         ensureSchema();
+        String badgeTbl = table("UserBadge", platform);
         return jdbcTemplate.queryForList(
-                "SELECT BadgeCode, UnlockedAt, Notified, IsShowcased FROM UserBadge WHERE UserId = ? ORDER BY UnlockedAt DESC",
+                "SELECT BadgeCode, UnlockedAt, Notified, IsShowcased FROM " + badgeTbl + " WHERE UserId = ? ORDER BY UnlockedAt DESC",
                 userId.toString());
     }
 
@@ -799,11 +845,16 @@ public class BadgeRepository {
     }
 
     public Set<String> getRevokedBadgeCodes(UUID userId) {
+        return getRevokedBadgeCodes(userId, "whodatidols");
+    }
+
+    public Set<String> getRevokedBadgeCodes(UUID userId, String platform) {
         ensureSchema();
         if (userId == null) return Collections.emptySet();
+        String eventTbl = table("UserBadgeEvent", platform);
         try {
             List<String> keys = jdbcTemplate.queryForList(
-                    "SELECT EventKey FROM UserBadgeEvent WHERE UserId = ? AND EventKey LIKE 'REVOKED_%'",
+                    "SELECT EventKey FROM " + eventTbl + " WHERE UserId = ? AND EventKey LIKE 'REVOKED_%'",
                     String.class, userId.toString());
             Set<String> codes = new HashSet<>();
             for (String k : keys) {
@@ -818,22 +869,32 @@ public class BadgeRepository {
     }
 
     public boolean adminGrantBadge(UUID userId, String badgeCode) {
+        return adminGrantBadge(userId, badgeCode, "whodatidols");
+    }
+
+    public boolean adminGrantBadge(UUID userId, String badgeCode, String platform) {
         ensureSchema();
         if (userId == null || badgeCode == null || badgeCode.isBlank()) return false;
         String uid = userId.toString();
+        String eventTbl = table("UserBadgeEvent", platform);
         try {
-            jdbcTemplate.update("DELETE FROM UserBadgeEvent WHERE UserId = ? AND EventKey = ?", uid, "REVOKED_" + badgeCode);
+            jdbcTemplate.update("DELETE FROM " + eventTbl + " WHERE UserId = ? AND EventKey = ?", uid, "REVOKED_" + badgeCode);
         } catch (Exception ignored) {}
-        return unlockBadge(userId, badgeCode);
+        return unlockBadge(userId, badgeCode, platform);
     }
 
     public boolean adminRevokeBadge(UUID userId, String badgeCode) {
+        return adminRevokeBadge(userId, badgeCode, "whodatidols");
+    }
+
+    public boolean adminRevokeBadge(UUID userId, String badgeCode, String platform) {
         ensureSchema();
         if (userId == null || badgeCode == null || badgeCode.isBlank()) return false;
         String uid = userId.toString();
-        int removed = jdbcTemplate.update("DELETE FROM UserBadge WHERE UserId = ? AND BadgeCode = ?", uid, badgeCode);
+        String badgeTbl = table("UserBadge", platform);
+        String eventTbl = table("UserBadgeEvent", platform);
+        int removed = jdbcTemplate.update("DELETE FROM " + badgeTbl + " WHERE UserId = ? AND BadgeCode = ?", uid, badgeCode);
 
-        // Also clear specific event keys if the badge is purely event-driven
         String mappedEventKey = switch (badgeCode) {
             case "lucky_star" -> "LUCKY_STAR";
             case "secret_door" -> "SECRET_DOOR";
@@ -846,16 +907,16 @@ public class BadgeRepository {
         };
         if (mappedEventKey != null) {
             try {
-                jdbcTemplate.update("DELETE FROM UserBadgeEvent WHERE UserId = ? AND EventKey = ?", uid, mappedEventKey);
+                jdbcTemplate.update("DELETE FROM " + eventTbl + " WHERE UserId = ? AND EventKey = ?", uid, mappedEventKey);
             } catch (Exception ignored) {}
         } else if ("treasure_hunter".equals(badgeCode)) {
             try {
-                jdbcTemplate.update("DELETE FROM UserBadgeEvent WHERE UserId = ? AND EventKey LIKE 'TREASURE_TASK_%'", uid);
+                jdbcTemplate.update("DELETE FROM " + eventTbl + " WHERE UserId = ? AND EventKey LIKE 'TREASURE_TASK_%'", uid);
             } catch (Exception ignored) {}
         }
 
         // Prevent automatic re-unlock during evaluateUserBadges until admin grants it again
-        recordUniqueEvent(userId, "REVOKED_" + badgeCode, "admin_revoked");
+        recordUniqueEvent(userId, "REVOKED_" + badgeCode, "admin_revoked", platform);
         return removed > 0;
     }
 

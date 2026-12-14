@@ -328,9 +328,14 @@ public class BadgeController {
 
     @GetMapping("/admin/badges/user/{userId}")
     @ResponseBody
-    public ResponseEntity<?> adminGetUserBadges(@PathVariable("userId") UUID userId) {
+    public ResponseEntity<?> adminGetUserBadges(
+            @PathVariable("userId") UUID userId,
+            @RequestParam(name = "platform", defaultValue = "whodatidols") String platform) {
         try {
-            return ResponseEntity.ok(badgeService.getAdminUserBadges(userId));
+            Map<String, Object> payload = "bldizi".equalsIgnoreCase(platform)
+                    ? badgeService.getAdminUserBadges(userId, "bldizi")
+                    : badgeService.getAdminUserBadges(userId);
+            return ResponseEntity.ok(payload);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Map.of("success", false, "message", e.getMessage()));
@@ -341,6 +346,8 @@ public class BadgeController {
     @ResponseBody
     public ResponseEntity<?> adminGrantBadge(@RequestBody Map<String, String> body) {
         String badgeCode = body != null ? body.get("badgeCode") : null;
+        String platform = body != null ? body.get("platform") : "whodatidols";
+        boolean isBl = "bldizi".equalsIgnoreCase(platform) || "bl".equalsIgnoreCase(platform);
         Optional<Person> targetOpt = resolveAdminTargetUser(body);
         if (targetOpt.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -348,8 +355,12 @@ public class BadgeController {
         }
         try {
             UUID userId = targetOpt.get().getId();
-            boolean newlyGranted = badgeService.adminGrantBadge(userId, badgeCode);
-            Map<String, Object> updated = badgeService.getAdminUserBadges(userId);
+            boolean newlyGranted = isBl
+                    ? badgeService.adminGrantBadge(userId, badgeCode, "bldizi")
+                    : badgeService.adminGrantBadge(userId, badgeCode);
+            Map<String, Object> updated = isBl
+                    ? badgeService.getAdminUserBadges(userId, "bldizi")
+                    : badgeService.getAdminUserBadges(userId);
             updated.put("newlyGranted", newlyGranted);
             updated.put("message", newlyGranted
                     ? "Rozet kullanıcıya verildi (müzikli bildirim kuyruğa eklendi)."
@@ -364,6 +375,8 @@ public class BadgeController {
     @ResponseBody
     public ResponseEntity<?> adminRevokeBadge(@RequestBody Map<String, String> body) {
         String badgeCode = body != null ? body.get("badgeCode") : null;
+        String platform = body != null ? body.get("platform") : "whodatidols";
+        boolean isBl = "bldizi".equalsIgnoreCase(platform) || "bl".equalsIgnoreCase(platform);
         Optional<Person> targetOpt = resolveAdminTargetUser(body);
         if (targetOpt.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -371,8 +384,12 @@ public class BadgeController {
         }
         try {
             UUID userId = targetOpt.get().getId();
-            boolean removed = badgeService.adminRevokeBadge(userId, badgeCode);
-            Map<String, Object> updated = badgeService.getAdminUserBadges(userId);
+            boolean removed = isBl
+                    ? badgeService.adminRevokeBadge(userId, badgeCode, "bldizi")
+                    : badgeService.adminRevokeBadge(userId, badgeCode);
+            Map<String, Object> updated = isBl
+                    ? badgeService.getAdminUserBadges(userId, "bldizi")
+                    : badgeService.getAdminUserBadges(userId);
             updated.put("removed", removed);
             updated.put("message", removed
                     ? "Rozet kullanıcıdan geri alındı."
@@ -385,10 +402,17 @@ public class BadgeController {
 
     @PostMapping("/admin/badges/recalculate/{userId}")
     @ResponseBody
-    public ResponseEntity<?> adminRecalculateUserBadges(@PathVariable("userId") UUID userId) {
+    public ResponseEntity<?> adminRecalculateUserBadges(
+            @PathVariable("userId") UUID userId,
+            @RequestParam(name = "platform", defaultValue = "whodatidols") String platform) {
         try {
-            List<String> unlockedNow = badgeService.evaluateUserBadges(userId);
-            Map<String, Object> updated = badgeService.getAdminUserBadges(userId);
+            boolean isBl = "bldizi".equalsIgnoreCase(platform) || "bl".equalsIgnoreCase(platform);
+            List<String> unlockedNow = isBl
+                    ? badgeService.evaluateUserBadges(userId, "bldizi")
+                    : badgeService.evaluateUserBadges(userId);
+            Map<String, Object> updated = isBl
+                    ? badgeService.getAdminUserBadges(userId, "bldizi")
+                    : badgeService.getAdminUserBadges(userId);
             updated.put("recalculatedCount", unlockedNow.size());
             updated.put("message", unlockedNow.isEmpty()
                     ? "Tüm başarım kuralları yeniden kontrol edildi."
@@ -405,6 +429,8 @@ public class BadgeController {
     public ResponseEntity<?> adminBulkGrantBadge(@RequestBody Map<String, String> body) {
         String badgeCode = body != null ? body.get("badgeCode") : null;
         String nicknamesRaw = body != null ? body.get("nicknames") : "";
+        String platform = body != null ? body.get("platform") : "whodatidols";
+        boolean isBl = "bldizi".equalsIgnoreCase(platform) || "bl".equalsIgnoreCase(platform);
         if (badgeCode == null || !BadgeCatalog.BY_CODE.containsKey(badgeCode)) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Geçersiz rozet seçimi."));
         }
@@ -424,7 +450,9 @@ public class BadgeController {
                 notFoundUsers.add(nick);
                 continue;
             }
-            boolean added = badgeService.adminGrantBadge(opt.get().getId(), badgeCode);
+            boolean added = isBl
+                    ? badgeService.adminGrantBadge(opt.get().getId(), badgeCode, "bldizi")
+                    : badgeService.adminGrantBadge(opt.get().getId(), badgeCode);
             if (added) {
                 grantedUsers.add(opt.get().getNickname());
             } else {
@@ -463,6 +491,8 @@ public class BadgeController {
     public ResponseEntity<?> adminGrantEventBadge(@RequestBody Map<String, String> body) {
         String nickname = body != null ? body.get("nickname") : null;
         String eventKey = body != null ? body.get("eventKey") : "LUCKY_STAR";
+        String platform = body != null ? body.get("platform") : "whodatidols";
+        boolean isBl = "bldizi".equalsIgnoreCase(platform) || "bl".equalsIgnoreCase(platform);
         if (nickname == null || nickname.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Kullanıcı adı gerekli."));
         }
@@ -471,8 +501,13 @@ public class BadgeController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "message", "Kullanıcı bulunamadı."));
         }
         UUID targetId = targetOpt.get().getId();
-        badgeRepository.recordUniqueEvent(targetId, eventKey, "admin_granted");
-        badgeService.evaluateUserBadges(targetId);
+        if (isBl) {
+            badgeRepository.recordUniqueEvent(targetId, eventKey, "admin_granted", "bldizi");
+            badgeService.evaluateUserBadges(targetId, "bldizi");
+        } else {
+            badgeRepository.recordUniqueEvent(targetId, eventKey, "admin_granted");
+            badgeService.evaluateUserBadges(targetId);
+        }
         return ResponseEntity.ok(Map.of("success", true, "message", nickname + " kullanıcısına etkinlik rozeti işlendi."));
     }
 }
