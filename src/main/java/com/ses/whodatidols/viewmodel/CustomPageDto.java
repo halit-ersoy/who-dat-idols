@@ -34,7 +34,7 @@ public class CustomPageDto {
         String site = page.getTargetSite() != null ? page.getTargetSite() : "whodatidols";
         dto.setTargetSite(site);
         if ("bldizi".equalsIgnoreCase(site)) {
-            dto.setSiteDisplayName("BL Dizi");
+            dto.setSiteDisplayName("BLD");
             dto.setFullUrl("https://bldizi.com/" + page.getSlug());
         } else if ("all".equalsIgnoreCase(site)) {
             dto.setSiteDisplayName("Tümü (Her İkisi)");

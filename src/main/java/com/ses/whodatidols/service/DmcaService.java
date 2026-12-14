@@ -311,7 +311,7 @@ public class DmcaService {
         boolean blOk = Boolean.TRUE.equals(blMail.get("imapOk")) && Boolean.TRUE.equals(blMail.get("smtpOk"));
         checks.add(Map.of(
                 "key", "bldizi-telif",
-                "title", "BL Dizi Mail (telif@bldizi.com)",
+                "title", "BLD Mail (telif@bldizi.com)",
                 "ok", blOk,
                 "severity", blOk ? "OK" : (Boolean.TRUE.equals(blMail.get("configured")) ? "ERROR" : "WARN"),
                 "detail", buildMailHealthSummary(blMail)

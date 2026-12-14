@@ -690,7 +690,7 @@ public class AdminController {
 
             // 10. Peer BL Dizi status
             Map<String, Object> peerMap = new HashMap<>();
-            peerMap.put("name", "BL Dizi (Port 8082)");
+            peerMap.put("name", "BLD (Port 8082)");
             peerMap.put("url", "http://localhost:8082");
             try {
                 long start = System.currentTimeMillis();
@@ -4129,7 +4129,7 @@ public class AdminController {
 
                 systemSettingRepository.setMaintenanceModeBlDizi(active);
 
-                return ResponseEntity.ok(active ? "BL Dizi (bldizi.com) bakım modu AKTİF edildi." : "BL Dizi (bldizi.com) bakım modu KAPATILDI.");
+                return ResponseEntity.ok(active ? "BLD (bldizi.com) bakım modu AKTİF edildi." : "BLD (bldizi.com) bakım modu KAPATILDI.");
 
             } else {
 

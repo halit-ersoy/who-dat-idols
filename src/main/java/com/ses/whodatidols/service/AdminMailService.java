@@ -38,9 +38,9 @@ public class AdminMailService {
             new AccountInfo("whodatidols", "destek@whodatidols.com", "Who Dat Idols - Destek", "MAIL_DESTEK_PASSWORD"),
             new AccountInfo("whodatidols-hesap", "hesap@whodatidols.com", "Who Dat Idols - Hesap", "MAIL_HESAP_PASSWORD"),
             new AccountInfo("whodatidols-telif", "telif@whodatidols.com", "Who Dat Idols - Telif", "MAIL_TELIF_PASSWORD"),
-            new AccountInfo("bldizi", "destek@bldizi.com", "BL Dizi - Destek", "BLDIZI_DESTEK_PASSWORD"),
-            new AccountInfo("bldizi-hesap", "hesap@bldizi.com", "BL Dizi - Hesap", "BLDIZI_HESAP_PASSWORD"),
-            new AccountInfo("bldizi-telif", "telif@bldizi.com", "BL Dizi - Telif", "BLDIZI_TELIF_PASSWORD")
+            new AccountInfo("bldizi", "destek@bldizi.com", "BLD - Destek", "BLDIZI_DESTEK_PASSWORD"),
+            new AccountInfo("bldizi-hesap", "hesap@bldizi.com", "BLD - Hesap", "BLDIZI_HESAP_PASSWORD"),
+            new AccountInfo("bldizi-telif", "telif@bldizi.com", "BLD - Telif", "BLDIZI_TELIF_PASSWORD")
     );
 
     private final Environment environment;

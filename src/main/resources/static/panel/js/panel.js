@@ -664,7 +664,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     /* ===========================================================
-       TAKVİM YÖNETİMİ (GELİŞMİŞ: WDI & BL DİZİ, TMDB & TVMAZE)
+       TAKVİM YÖNETİMİ (GELİŞMİŞ: WDI & BLD, TMDB & TVMAZE)
        =========================================================== */
     const calendarForm = document.getElementById('calendarForm');
     let currentCalendarFilter = 'all';
@@ -905,7 +905,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                     let platBadge = '<span class="badge" style="background: rgba(0, 255, 163, 0.16); color: #00ffa3; border: 1px solid rgba(0, 255, 163, 0.35); font-size: 11px; padding: 3px 9px; border-radius: 6px; font-weight: 600;">WDI</span>';
                     if (event.platform === 'bldizi' || event.isBl === true) {
-                        platBadge = '<span class="badge" style="background: rgba(255, 64, 129, 0.16); color: #ff4081; border: 1px solid rgba(255, 64, 129, 0.35); font-size: 11px; padding: 3px 9px; border-radius: 6px; font-weight: 600;">BL Dizi</span>';
+                        platBadge = '<span class="badge" style="background: rgba(255, 64, 129, 0.16); color: #ff4081; border: 1px solid rgba(255, 64, 129, 0.35); font-size: 11px; padding: 3px 9px; border-radius: 6px; font-weight: 600;">BLD</span>';
                     } else if (event.platform === 'all' || event.platform === 'both') {
                         platBadge = '<span class="badge" style="background: rgba(255, 183, 3, 0.16); color: #ffb703; border: 1px solid rgba(255, 183, 3, 0.35); font-size: 11px; padding: 3px 9px; border-radius: 6px; font-weight: 600;">Ortak</span>';
                     }
@@ -1144,7 +1144,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             const isBldizi = platform === 'bldizi';
             const platformBadge = isBldizi
-                ? '<span class="status-badge" style="background: rgba(233, 30, 99, 0.15); color: #ff4081; border: 1px solid rgba(255, 64, 129, 0.3); font-weight: 600;"><i class="fas fa-heart"></i> BL Dizi</span>'
+                ? '<span class="status-badge" style="background: rgba(233, 30, 99, 0.15); color: #ff4081; border: 1px solid rgba(255, 64, 129, 0.3); font-weight: 600;"><i class="fas fa-heart"></i> BLD</span>'
                 : '<span class="status-badge" style="background: rgba(0, 200, 83, 0.15); color: #00e676; border: 1px solid rgba(0, 230, 118, 0.3); font-weight: 600;"><i class="fas fa-play-circle"></i> WhoDatIdols</span>';
 
             const isFirst = index === 0;
@@ -4524,9 +4524,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     let platformBadge = '';
                     const isBl = item.isBl === true || item.isBl === 1 || item.Genre === 'BL' || item.Genre === 'GL';
                     if (item.Genre === 'GL') {
-                        platformBadge = '<span class="badge" style="background: #9c27b0; color: #fff; padding: 4px 8px; border-radius: 4px; font-weight: 700;">GL (BL Dizi)</span>';
+                        platformBadge = '<span class="badge" style="background: #9c27b0; color: #fff; padding: 4px 8px; border-radius: 4px; font-weight: 700;">GL (BLD)</span>';
                     } else if (item.Genre === 'BL' || isBl) {
-                        platformBadge = '<span class="badge" style="background: #e91e63; color: #fff; padding: 4px 8px; border-radius: 4px; font-weight: 700;">BL (BL Dizi)</span>';
+                        platformBadge = '<span class="badge" style="background: #e91e63; color: #fff; padding: 4px 8px; border-radius: 4px; font-weight: 700;">BL (BLD)</span>';
                     } else {
                         platformBadge = '<span class="badge" style="background: #2196f3; color: #fff; padding: 4px 8px; border-radius: 4px; font-weight: 700;">WhoDatIdols</span>';
                     }
@@ -6603,7 +6603,7 @@ document.addEventListener('DOMContentLoaded', function () {
     window.toggleAdHidden = window.toggleCommercialHidden;
 
     /* ===========================================================
-       BAKIM MODU YÖNETİMİ (Who Dat Idols & BL Dizi Bağımsız)
+       BAKIM MODU YÖNETİMİ (Who Dat Idols & BLD Bağımsız)
        =========================================================== */
     function fetchMaintenanceStatus() {
         const wdiToggle = document.getElementById('wdiMaintenanceActiveToggle') || document.getElementById('maintenanceActiveToggle');
@@ -6688,8 +6688,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const isActive = toggle.checked;
         const confirmMsg = isActive
-            ? "BL Dizi (bldizi.com) sitesini BAKIM MODUNA almak üzeresiniz. Onaylıyor musunuz?"
-            : "BL Dizi (bldizi.com) bakım modunu kapatmak üzeresiniz. Onaylıyor musunuz?";
+            ? "BLD (bldizi.com) sitesini BAKIM MODUNA almak üzeresiniz. Onaylıyor musunuz?"
+            : "BLD (bldizi.com) bakım modunu kapatmak üzeresiniz. Onaylıyor musunuz?";
 
         if (!confirm(confirmMsg)) {
             toggle.checked = !isActive;
@@ -6714,7 +6714,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 fetchMaintenanceStatus();
             })
             .catch(err => {
-                alert("BL Dizi bakım modu güncellenirken hata oluştu.");
+                alert("BLD bakım modu güncellenirken hata oluştu.");
                 toggle.checked = !isActive;
                 fetchMaintenanceStatus();
             });
@@ -7195,7 +7195,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             let platBadge = '<span style="font-size: 11px; padding: 2px 7px; border-radius: 4px; font-weight: 600; background: rgba(30,215,96,0.18); color: #1ed760; border: 1px solid rgba(30,215,96,0.35);">WDI</span>';
             if (item.platform === 'BLDIZI') {
-                platBadge = '<span style="font-size: 11px; padding: 2px 7px; border-radius: 4px; font-weight: 600; background: rgba(255,64,129,0.18); color: #ff4081; border: 1px solid rgba(255,64,129,0.35);">BLDizi</span>';
+                platBadge = '<span style="font-size: 11px; padding: 2px 7px; border-radius: 4px; font-weight: 600; background: rgba(255,64,129,0.18); color: #ff4081; border: 1px solid rgba(255,64,129,0.35);">BLD</span>';
             } else if (item.platform === 'ALL') {
                 platBadge = '<span style="font-size: 11px; padding: 2px 7px; border-radius: 4px; font-weight: 600; background: rgba(41,121,255,0.18); color: #2979ff; border: 1px solid rgba(41,121,255,0.35);">Ortak</span>';
             }
@@ -8742,7 +8742,7 @@ document.addEventListener('DOMContentLoaded', function () {
             let liveUrl = `/${escapeHtml(page.slug)}`;
 
             if (targetSite === 'bldizi') {
-                siteBadgeHtml = `<span class="cp-plat-badge plat-bldizi"><i class="fas fa-heart"></i> BL Dizi</span>`;
+                siteBadgeHtml = `<span class="cp-plat-badge plat-bldizi"><i class="fas fa-heart"></i> BLD</span>`;
                 liveUrl = isLocal ? `http://localhost:8082/${page.slug}` : `https://bldizi.com/${page.slug}`;
             } else if (targetSite === 'all') {
                 siteBadgeHtml = `<span class="cp-plat-badge plat-all"><i class="fas fa-layer-group"></i> Her İkisi</span>`;
@@ -8777,7 +8777,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             if (targetSite === 'bldizi') {
                                 badgeClass = 'cp-badge-bldizi';
                                 iconClass = 'fa-heart';
-                                displayName = 'BL Dizi';
+                                displayName = 'BLD';
                             } else if (targetSite === 'all') {
                                 badgeClass = 'cp-badge-all';
                                 iconClass = 'fa-layer-group';
@@ -8964,7 +8964,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     <i class="fas fa-heart"></i>
                 </div>
                 <div class="cp-menu-item-content">
-                    <div class="cp-menu-item-title">BL Dizi</div>
+                    <div class="cp-menu-item-title">BLD</div>
                     <div class="cp-menu-item-sub">bldizi.com</div>
                 </div>
                 ${currentSite === 'bldizi' ? '<i class="fas fa-check cp-menu-item-check" style="color: #ff4081;"></i>' : ''}
@@ -9596,7 +9596,7 @@ document.addEventListener('DOMContentLoaded', function () {
         container.innerHTML = list.map(n => {
             const id = escapeHtml(n.id);
             const siteBadge = n.site === 'bldizi'
-                ? '<span class="dmca-pill" style="background:rgba(168,85,247,0.16); border-color:rgba(168,85,247,0.4); color:#d8b4fe;">BL DİZİ</span>'
+                ? '<span class="dmca-pill" style="background:rgba(168,85,247,0.16); border-color:rgba(168,85,247,0.4); color:#d8b4fe;">BLD</span>'
                 : '<span class="dmca-pill cyan">WHO DAT IDOLS</span>';
             const scoreClass = n.fakeScore >= 70 ? 'danger' : (n.fakeScore >= 40 ? 'warn' : '');
             const isSensitive = (n.riskLevel || '').toUpperCase() !== 'SAFE';
@@ -9832,7 +9832,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         tbody.innerHTML = list.map(n => {
             const siteBadge = n.site === 'bldizi'
-                ? '<span class="dmca-pill" style="background:rgba(168,85,247,0.16); border-color:rgba(168,85,247,0.4); color:#d8b4fe;">BL DİZİ</span>'
+                ? '<span class="dmca-pill" style="background:rgba(168,85,247,0.16); border-color:rgba(168,85,247,0.4); color:#d8b4fe;">BLD</span>'
                 : '<span class="dmca-pill cyan">WDI</span>';
             const dateDisplay = n.claimDateText || (n.createdAt ? new Date(n.createdAt).toLocaleDateString('tr-TR') : '-');
             const lumenHtml = n.lumenUrl
@@ -10487,7 +10487,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const u = data.user;
         const platform = data.platform || activeBadgePlatform;
-        const platformLabel = platform === 'bldizi' ? 'BL Dizi' : 'Who Dat Idols?';
+        const platformLabel = platform === 'bldizi' ? 'BLD' : 'Who Dat Idols?';
         const profileUrl = platform === 'bldizi'
             ? `https://bldizi.com/profile/${encodeURIComponent(u.nickname)}`
             : `/profile/${encodeURIComponent(u.nickname)}`;
