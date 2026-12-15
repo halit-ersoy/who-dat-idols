@@ -368,11 +368,14 @@ public class HomeController {
             // 1. Check Upcoming by UUID
             try {
                 List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                        "SELECT TOP 1 Slug, Name, isBl FROM Upcoming WHERE ID = ?", uid);
+                        "SELECT TOP 1 Slug, Name, isBl, ReferenceId FROM Upcoming WHERE ID = ?", uid);
                 if (!rows.isEmpty()) {
                     Map<String, Object> row = rows.get(0);
                     Boolean isBl = (Boolean) row.get("isBl");
-                    String targetSlug = (String) row.get("Slug");
+                    String publishedSlug = resolvePublishedSlugFromUpcomingRef(row.get("ReferenceId"));
+                    String targetSlug = (publishedSlug != null && !publishedSlug.isBlank())
+                            ? publishedSlug
+                            : (String) row.get("Slug");
                     if (targetSlug == null || targetSlug.isBlank()) {
                         String name = (String) row.get("Name");
                         if (name != null) {
@@ -452,20 +455,29 @@ public class HomeController {
         // Check if content is Upcoming
         boolean isUpcoming = false;
         try {
-            Integer count = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM Upcoming WHERE slug = ? OR name = ? OR LOWER(REPLACE(REPLACE(name, ' ', '-'), '''', '')) = ?",
-                    Integer.class, slug, slug, slug);
-            if (count != null && count > 0) {
+            List<Map<String, Object>> upRows = jdbcTemplate.queryForList(
+                    "SELECT TOP 1 isBl, ReferenceId FROM Upcoming WHERE slug = ? OR name = ? OR LOWER(REPLACE(REPLACE(name, ' ', '-'), '''', '')) = ?",
+                    slug, slug, slug);
+            if (!upRows.isEmpty()) {
                 isUpcoming = true;
-            }
-        } catch (Exception ignored) {
-        }
-
-        if (isUpcoming) {
-            try {
-                Boolean isBl = jdbcTemplate.queryForObject(
-                        "SELECT TOP 1 isBl FROM Upcoming WHERE slug = ? OR name = ? OR LOWER(REPLACE(REPLACE(name, ' ', '-'), '''', '')) = ?",
-                        Boolean.class, slug, slug, slug);
+                Map<String, Object> uRow = upRows.get(0);
+                Boolean isBl = (Boolean) uRow.get("isBl");
+                String publishedSlug = resolvePublishedSlugFromUpcomingRef(uRow.get("ReferenceId"));
+                if (publishedSlug != null && !publishedSlug.isBlank() && !publishedSlug.equalsIgnoreCase(slug)) {
+                    if (Boolean.TRUE.equals(isBl)) {
+                        String target = "https://bldizi.com/" + publishedSlug;
+                        if (cookie != null && !cookie.isBlank()) {
+                            try {
+                                String ticket = personRepository.createSsoTicket(cookie.trim(), "bldizi");
+                                if (ticket != null) {
+                                    target = "https://bldizi.com/sso-login?ticket=" + ticket + "&redirect=/" + publishedSlug;
+                                }
+                            } catch (Exception ignored) {}
+                        }
+                        return ResponseEntity.status(302).header("Location", target).build();
+                    }
+                    return ResponseEntity.status(302).header("Location", "/" + publishedSlug).build();
+                }
 
                 if (Boolean.TRUE.equals(isBl)) {
                     String target = "https://bldizi.com/" + slug;
@@ -480,8 +492,8 @@ public class HomeController {
                     }
                     return ResponseEntity.status(302).header("Location", target).build();
                 }
-            } catch (Exception ignored) {
             }
+        } catch (Exception ignored) {
         }
 
         // Validate slug existence in Series, Movies, Episodes, or Upcoming
@@ -546,6 +558,31 @@ public class HomeController {
         } catch (Exception e) {
             return ResponseEntity.status(500).build();
         }
+    }
+
+    private String resolvePublishedSlugFromUpcomingRef(Object refObj) {
+        if (refObj == null) return null;
+        try {
+            UUID refId = UUID.fromString(refObj.toString());
+            List<Map<String, Object>> m = jdbcTemplate.queryForList(
+                    "SELECT TOP 1 slug FROM Movie WHERE ID = ? AND (IsHidden = 0 OR IsHidden IS NULL)", refId);
+            if (!m.isEmpty() && m.get(0).get("slug") != null) return m.get(0).get("slug").toString();
+
+            List<Map<String, Object>> s = jdbcTemplate.queryForList(
+                    "SELECT TOP 1 slug FROM Series WHERE ID = ? AND (IsHidden = 0 OR IsHidden IS NULL)", refId);
+            if (!s.isEmpty() && s.get(0).get("slug") != null) return s.get(0).get("slug").toString();
+
+            List<Map<String, Object>> ep = jdbcTemplate.queryForList(
+                    "SELECT TOP 1 s.slug AS seriesSlug, e.slug AS epSlug FROM Episode e LEFT JOIN Series s ON e.SeriesID = s.ID WHERE e.ID = ? AND (e.IsHidden = 0 OR e.IsHidden IS NULL)",
+                    refId);
+            if (!ep.isEmpty()) {
+                Object ss = ep.get(0).get("seriesSlug");
+                if (ss != null && !ss.toString().isBlank()) return ss.toString();
+                Object es = ep.get(0).get("epSlug");
+                if (es != null && !es.toString().isBlank()) return es.toString();
+            }
+        } catch (Exception ignored) {}
+        return null;
     }
 
         @PostMapping("/register")

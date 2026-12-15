@@ -525,10 +525,12 @@ public class VideoController {
             // Check Upcoming by ID
             try {
                 List<Map<String, Object>> upcomings = jdbcTemplate.queryForList(
-                        "SELECT TOP 1 ID, isBl FROM Upcoming WHERE ID = TRY_CAST(? AS UNIQUEIDENTIFIER)", slug);
+                        "SELECT TOP 1 ID, isBl, ReferenceId FROM Upcoming WHERE ID = TRY_CAST(? AS UNIQUEIDENTIFIER)", slug);
                 if (!upcomings.isEmpty()) {
                     boolean isBl = Boolean.TRUE.equals(upcomings.get(0).get("isBl"));
                     if (!isBl) {
+                        Map<String, String> published = resolveUpcomingReference(upcomings.get(0).get("ReferenceId"));
+                        if (published != null) return ResponseEntity.ok(published);
                         return ResponseEntity.ok(Map.of("id", upcomings.get(0).get("ID").toString(), "type", "upcoming"));
                     }
                 }
@@ -579,11 +581,13 @@ public class VideoController {
         // 4. Check Upcoming by slug or name
         try {
             List<Map<String, Object>> upcomings = jdbcTemplate.queryForList(
-                    "SELECT TOP 1 ID, isBl FROM Upcoming WHERE Slug = ? OR Name = ? OR LOWER(REPLACE(REPLACE(Name, ' ', '-'), '''', '')) = ?",
+                    "SELECT TOP 1 ID, isBl, ReferenceId FROM Upcoming WHERE Slug = ? OR Name = ? OR LOWER(REPLACE(REPLACE(Name, ' ', '-'), '''', '')) = ?",
                     slug, slug, slug);
             if (!upcomings.isEmpty()) {
                 boolean isBl = Boolean.TRUE.equals(upcomings.get(0).get("isBl"));
                 if (!isBl) {
+                    Map<String, String> published = resolveUpcomingReference(upcomings.get(0).get("ReferenceId"));
+                    if (published != null) return ResponseEntity.ok(published);
                     return ResponseEntity.ok(Map.of("id", upcomings.get(0).get("ID").toString(), "type", "upcoming"));
                 }
             }
@@ -591,6 +595,32 @@ public class VideoController {
         }
 
         return ResponseEntity.notFound().build();
+    }
+
+    private Map<String, String> resolveUpcomingReference(Object refObj) {
+        if (refObj == null) return null;
+        try {
+            UUID refId = UUID.fromString(refObj.toString());
+            Episode ep = seriesRepository.findEpisodeById(refId);
+            if (ep != null && !ep.isHidden()) {
+                return Map.of("id", ep.getId().toString(), "type", "episode");
+            }
+            Series s = seriesRepository.findSeriesById(refId);
+            if (s != null && !s.isHidden()) {
+                UUID firstEpId = seriesRepository.findFirstEpisodeIdBySeriesId(s.getId());
+                if (firstEpId != null) {
+                    Episode firstEp = seriesRepository.findEpisodeById(firstEpId);
+                    if (firstEp != null && !firstEp.isHidden()) {
+                        return Map.of("id", firstEpId.toString(), "type", "episode");
+                    }
+                }
+            }
+            Movie m = movieRepository.findMovieById(refId);
+            if (m != null && !m.isHidden()) {
+                return Map.of("id", m.getId().toString(), "type", "movie");
+            }
+        } catch (Exception ignored) {}
+        return null;
     }
 
     @GetMapping("/transcode")

@@ -1085,14 +1085,8 @@ public class AdminController {
             if (upcomingPublishId != null) {
 
                 jdbcTemplate.update("EXEC DeleteUpcoming ?, ?", upcomingPublishId, movie.getId());
-
-                if (cacheManager != null) {
-
-                    org.springframework.cache.Cache c = cacheManager.getCache("loadedEpisodes");
-
-                    if (c != null) c.clear();
-
-                }
+                syncUpcomingUserListItems(upcomingPublishId, movie.getId(), "movie");
+                clearUpcomingRelatedCaches();
 
             }
 
@@ -1572,6 +1566,11 @@ public class AdminController {
                 if (targetId != null) {
 
                     jdbcTemplate.update("EXEC DeleteUpcoming ?, ?", upcomingPublishId, targetId);
+                    if (actualSeriesId != null) {
+                        syncUpcomingUserListItems(upcomingPublishId, actualSeriesId, "series");
+                    } else {
+                        syncUpcomingUserListItems(upcomingPublishId, targetId, null);
+                    }
 
                 } else {
 
@@ -1579,13 +1578,7 @@ public class AdminController {
 
                 }
 
-                if (cacheManager != null) {
-
-                    org.springframework.cache.Cache c = cacheManager.getCache("loadedEpisodes");
-
-                    if (c != null) c.clear();
-
-                }
+                clearUpcomingRelatedCaches();
 
             }
 
@@ -3119,7 +3112,8 @@ public class AdminController {
 
     @Caching(evict = {
 
-            @CacheEvict(value = "loadedEpisodes", allEntries = true)
+            @CacheEvict(value = "loadedEpisodes", allEntries = true),
+            @CacheEvict(value = "resolvedSlugs", allEntries = true)
 
     })
 
@@ -3136,20 +3130,16 @@ public class AdminController {
             if (targetContentId != null) {
 
                 jdbcTemplate.update("EXEC DeleteUpcoming ?, ?", id, targetContentId);
+                syncUpcomingUserListItems(id, targetContentId, null);
 
             } else {
 
                 jdbcTemplate.update("EXEC DeleteUpcoming ?", id);
+                removeUpcomingFromAllUserLists(id);
 
             }
 
-            if (cacheManager != null) {
-
-                org.springframework.cache.Cache c = cacheManager.getCache("loadedEpisodes");
-
-                if (c != null) c.clear();
-
-            }
+            clearUpcomingRelatedCaches();
 
             return ResponseEntity.ok("Yüklenecek bölüm silindi.");
 
@@ -3163,6 +3153,66 @@ public class AdminController {
         }
 
 
+    }
+
+    private void syncUpcomingUserListItems(UUID upcomingId, UUID targetContentId, String explicitVideoType) {
+        if (upcomingId == null || targetContentId == null) return;
+
+        UUID resolvedTargetId = targetContentId;
+        String resolvedType = explicitVideoType;
+
+        if (resolvedType == null || resolvedType.isBlank()) {
+            try {
+                Integer mCnt = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM Movie WHERE ID = ?", Integer.class, targetContentId.toString());
+                if (mCnt != null && mCnt > 0) {
+                    resolvedType = "movie";
+                } else {
+                    Integer sCnt = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM Series WHERE ID = ?", Integer.class, targetContentId.toString());
+                    if (sCnt != null && sCnt > 0) {
+                        resolvedType = "series";
+                    } else {
+                        String seriesIdStr = jdbcTemplate.queryForObject("SELECT SeriesID FROM Episode WHERE ID = ?", String.class, targetContentId.toString());
+                        if (seriesIdStr != null) {
+                            resolvedTargetId = UUID.fromString(seriesIdStr);
+                            resolvedType = "series";
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+
+        if (resolvedType == null) return;
+
+        String oldIdStr = upcomingId.toString();
+        String newIdStr = resolvedTargetId.toString();
+        for (String tableName : List.of("UserListItems", "BLDizi_UserListItems")) {
+            try {
+                jdbcTemplate.update(
+                        "DELETE dup FROM " + tableName + " dup WHERE dup.VideoID = ? AND EXISTS (SELECT 1 FROM " + tableName + " ex WHERE ex.ListID = dup.ListID AND ex.VideoID = ?)",
+                        oldIdStr, newIdStr);
+                jdbcTemplate.update(
+                        "UPDATE " + tableName + " SET VideoID = ?, VideoType = ? WHERE VideoID = ?",
+                        newIdStr, resolvedType, oldIdStr);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private void removeUpcomingFromAllUserLists(UUID upcomingId) {
+        if (upcomingId == null) return;
+        String oldIdStr = upcomingId.toString();
+        for (String tableName : List.of("UserListItems", "BLDizi_UserListItems")) {
+            try {
+                jdbcTemplate.update("DELETE FROM " + tableName + " WHERE VideoID = ?", oldIdStr);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private void clearUpcomingRelatedCaches() {
+        if (cacheManager == null) return;
+        for (String cacheName : List.of("loadedEpisodes", "resolvedSlugs")) {
+            org.springframework.cache.Cache cache = cacheManager.getCache(cacheName);
+            if (cache != null) cache.clear();
+        }
     }
 
 
