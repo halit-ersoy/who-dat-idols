@@ -347,7 +347,7 @@ public class HomeController {
                 .build();
     }
 
-    @GetMapping("/{slug:[a-zA-Z0-9-'’→]+}")
+    @GetMapping("/{slug:[\\p{L}0-9-'’→&_]+}")
     public ResponseEntity<?> watchPageBySlug(
             @PathVariable("slug") String slug,
             @CookieValue(name = "wdiAuth", required = false) String cookie) {

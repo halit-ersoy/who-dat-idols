@@ -6,6 +6,7 @@ import com.ses.whodatidols.model.Movie;
 import com.ses.whodatidols.model.Series;
 import com.ses.whodatidols.repository.MovieRepository;
 import com.ses.whodatidols.repository.SeriesRepository;
+import com.ses.whodatidols.util.SlugUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
@@ -202,6 +203,21 @@ public class SeoService {
                     list.add(withoutArrow.substring(0, withoutArrow.length() - suffix.length()));
                 }
             }
+        }
+
+        // Ampersand & special symbol normalization (e.g. coffee-&-vanilla -> coffee-vanilla / coffee-and-vanilla)
+        if (s.contains("&")) {
+            String strippedAmp = s.replace("&", "").replaceAll("-{2,}", "-").replaceAll("^-|-$", "");
+            String andWord = s.replace("&", "-and-").replaceAll("-{2,}", "-").replaceAll("^-|-$", "");
+            String veWord = s.replace("&", "-ve-").replaceAll("-{2,}", "-").replaceAll("^-|-$", "");
+            if (!strippedAmp.isBlank()) list.add(strippedAmp);
+            if (!andWord.isBlank()) list.add(andWord);
+            if (!veWord.isBlank()) list.add(veWord);
+        }
+
+        String normalizedSlug = SlugUtil.toSlug(s);
+        if (!normalizedSlug.isBlank() && !normalizedSlug.equalsIgnoreCase(s)) {
+            list.add(normalizedSlug);
         }
     }
 

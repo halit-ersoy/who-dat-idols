@@ -21,7 +21,7 @@
     <link rel="stylesheet" href="/elements/scrool.css">
     <link rel="stylesheet" href="/elements/footer.css">
     <link rel="stylesheet" href="/watch/css/content-details.css">
-    <link rel="stylesheet" href="/series/css/series.css">
+    <link rel="stylesheet" href="/series/css/series.css?v=20261216">
     <script src="/homepage/js/devtools-protection.js"></script>
 
     <style>
@@ -129,7 +129,8 @@
             <div class="loader-circle"></div>
             <div class="loading-text">WDI</div>
         </div>
-        <div class="loader-status">Dizi detayları yükleniyor...</div>
+        <div class="loader-status">Dizi detayları hazırlanıyor...</div>
+        <div class="loader-progress"><div class="loader-progress-bar"></div></div>
     </div>
 
     <!-- Top Bar (Exact replica of Watch Screen) -->
@@ -144,7 +145,7 @@
     </header>
 
     <!-- Main Content Wrapper -->
-    <main class="series-main" id="series-main-container">
+    <main class="series-main is-loading" id="series-main-container">
 
         <!-- Hero Cinema Banner Section -->
         <section class="series-hero" id="series-hero">
@@ -383,7 +384,7 @@
 
     <!-- Series JS -->
     <script src="/elements/heartbeat.js?v=20261216-4"></script>
-    <script src="/series/js/series.js?v=6"></script>
+    <script src="/series/js/series.js?v=20261216"></script>
 
     <!-- Ad Settings & Support Button Controller -->
     <script>

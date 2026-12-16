@@ -52,9 +52,13 @@ async function initSeriesPage() {
         console.error("Series Load Error:", err);
         showError("Dizi bilgileri yüklenirken bir sorun oluştu. Lütfen daha sonra tekrar deneyiniz.");
     } finally {
+        const mainContainer = document.getElementById('series-main-container');
+        if (mainContainer) {
+            mainContainer.classList.remove('is-loading');
+        }
         if (loadingScreen) {
-            loadingScreen.style.opacity = '0';
-            setTimeout(() => { loadingScreen.style.display = 'none'; }, 300);
+            loadingScreen.classList.add('fade-out');
+            setTimeout(() => { loadingScreen.style.display = 'none'; }, 450);
         }
     }
 }
@@ -167,14 +171,19 @@ async function fetchSeriesEpisodeStatuses(seriesId) {
     } catch (_) {}
 }
 
+function safeDecodeSlug(raw) {
+    if (!raw) return raw;
+    try { return decodeURIComponent(raw); } catch (_) { return raw; }
+}
+
 function extractSlugFromUrl() {
     const path = window.location.pathname.replace(/^\/|\/$/g, '');
     const segments = path.split('/');
     if (segments.length >= 2 && (segments[0] === 'series' || segments[0] === 'dizi' || segments[0] === 'program')) {
-        return segments[1];
+        return safeDecodeSlug(segments[1]);
     }
     if (segments.length === 1 && segments[0] !== '') {
-        return segments[0];
+        return safeDecodeSlug(segments[0]);
     }
     const params = new URLSearchParams(window.location.search);
     return params.get('slug') || params.get('id');
