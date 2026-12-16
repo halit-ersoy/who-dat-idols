@@ -238,6 +238,15 @@ public class AdminController {
 
     private com.ses.whodatidols.service.WebPushOutboxService webPushOutboxService;
 
+    @Autowired(required = false)
+    private com.ses.whodatidols.service.CommentModerationService commentModerationService;
+
+    @Autowired(required = false)
+    private com.ses.whodatidols.service.BadgeService badgeService;
+
+    @Autowired(required = false)
+    private com.ses.whodatidols.service.CommentReplyNotificationService commentReplyNotificationService;
+
 
     @Autowired
 
@@ -3763,6 +3772,19 @@ public class AdminController {
 
             }
 
+            if (commentReplyNotificationService != null) {
+                commentReplyNotificationService.notifyInSiteAndRealtime(commentId);
+            }
+
+            if (badgeService != null) {
+                try {
+                    UUID authorId = commentRepository.getCommentAuthorId(commentId);
+                    if (authorId != null) {
+                        badgeService.evaluateUserBadges(authorId);
+                    }
+                } catch (Exception ignored) {}
+            }
+
 
             return ResponseEntity.ok("Yorum onaylandı.");
 
@@ -3776,6 +3798,176 @@ public class AdminController {
         }
 
 
+    }
+
+    @PostMapping("/comment-moderation/run-batch")
+    @ResponseBody
+    public ResponseEntity<Map<String, Object>> runCommentModerationBatch() {
+        try {
+            if (commentModerationService == null) {
+                return ResponseEntity.status(503).body(Map.of(
+                        "success", false,
+                        "message", "Moderasyon servisi aktif değil."
+                ));
+            }
+            int processed = commentModerationService.triggerManualBatchScan();
+            return ResponseEntity.ok(Map.of(
+                    "success", true,
+                    "processedCount", processed,
+                    "message", processed > 0
+                            ? processed + " yorum Gemini 3.5 Flash-Lite ile tarandı."
+                            : "AI incelemesi bekleyen yorum bulunamadı."
+            ));
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(Map.of(
+                    "success", false,
+                    "message", "Tarama hatası: " + e.getMessage()
+            ));
+        }
+    }
+
+    @PostMapping("/comment-moderation/reply")
+    @ResponseBody
+    public ResponseEntity<Map<String, Object>> replyToComment(
+            @RequestBody(required = false) Map<String, Object> body,
+            Authentication authentication,
+            @CookieValue(value = "wdiAuth", required = false) String cookie) {
+        if (body == null) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", "İstek gövdesi boş olamaz."
+            ));
+        }
+
+        UUID parentId;
+        try {
+            Object rawParentId = body.get("parentId");
+            if (rawParentId == null) throw new IllegalArgumentException();
+            parentId = UUID.fromString(rawParentId.toString().trim());
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", "Geçersiz yorum kimliği."
+            ));
+        }
+
+        String rawText = body.get("text") != null ? body.get("text").toString() : "";
+        String trimmedText = rawText.trim();
+        if (trimmedText.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", "Yanıt metni boş olamaz."
+            ));
+        }
+        if (trimmedText.length() > 2000) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", "Yanıt en fazla 2000 karakter olabilir."
+            ));
+        }
+
+        boolean spoiler = Boolean.TRUE.equals(body.get("spoiler"));
+        boolean approveParent = body.get("approveParent") == null || Boolean.TRUE.equals(body.get("approveParent"));
+
+        try {
+            Map<String, Object> parentSummary = commentRepository.findCommentSummary(parentId);
+            if (parentSummary == null || parentSummary.isEmpty()) {
+                return ResponseEntity.status(404).body(Map.of(
+                        "success", false,
+                        "message", "Yanıtlanacak yorum bulunamadı."
+                ));
+            }
+
+            Object rawContentId = parentSummary.get("ContentId");
+            UUID contentId = rawContentId != null ? UUID.fromString(rawContentId.toString()) : null;
+            if (contentId == null) {
+                return ResponseEntity.status(400).body(Map.of(
+                        "success", false,
+                        "message", "Yorumun bağlı olduğu içerik bulunamadı."
+                ));
+            }
+
+            Object approvedObj = parentSummary.get("IsApproved");
+            boolean wasApproved = Boolean.TRUE.equals(approvedObj)
+                    || (approvedObj instanceof Number n && n.intValue() == 1);
+            boolean approvedNow = false;
+
+            if (approveParent && !wasApproved) {
+                commentRepository.approveComment(parentId);
+                approvedNow = true;
+                if (webPushOutboxService != null) {
+                    webPushOutboxService.enqueueCommentReplyNotification(parentId);
+                }
+                if (commentReplyNotificationService != null) {
+                    commentReplyNotificationService.notifyInSiteAndRealtime(parentId);
+                }
+                if (badgeService != null && parentSummary.get("UserId") != null) {
+                    try {
+                        UUID parentAuthorId = UUID.fromString(parentSummary.get("UserId").toString());
+                        badgeService.evaluateUserBadges(parentAuthorId);
+                    } catch (Exception ignored) {}
+                }
+            }
+
+            Person responder = resolveAdminResponder(authentication, cookie);
+            UUID responderId = responder != null ? responder.getId() : null;
+            String responderNickname = (responder != null && responder.getNickname() != null && !responder.getNickname().isBlank())
+                    ? responder.getNickname()
+                    : "Admin";
+
+            UUID replyId = commentRepository.addAdminReply(
+                    contentId, responderId, responderNickname, trimmedText, spoiler, parentId);
+
+            if (webPushOutboxService != null) {
+                webPushOutboxService.enqueueCommentReplyNotification(replyId);
+            }
+            if (commentReplyNotificationService != null) {
+                commentReplyNotificationService.notifyInSiteAndRealtime(replyId);
+            }
+            if (badgeService != null && responderId != null) {
+                try {
+                    badgeService.evaluateUserBadges(responderId);
+                } catch (Exception ignored) {}
+            }
+
+            return ResponseEntity.ok(Map.of(
+                    "success", true,
+                    "replyId", replyId.toString(),
+                    "replierNickname", responderNickname,
+                    "approvedParent", approvedNow
+            ));
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(Map.of(
+                    "success", false,
+                    "message", "Yanıt gönderilirken hata: " + e.getMessage()
+            ));
+        }
+    }
+
+    private Person resolveAdminResponder(Authentication authentication, String cookie) {
+        if (authentication != null && authentication.getName() != null
+                && !"admin".equalsIgnoreCase(authentication.getName().trim())) {
+            java.util.Optional<Person> authUser = personRepository.findByNicknameOrEmail(authentication.getName().trim());
+            if (authUser.isPresent() && !authUser.get().isBanned()) {
+                return authUser.get();
+            }
+        }
+        if (cookie != null && !cookie.isBlank()) {
+            try {
+                UUID uid = personRepository.findUserIdByCookie(cookie.trim());
+                if (uid != null) {
+                    java.util.Optional<Person> cookieUser = personRepository.findById(uid);
+                    if (cookieUser.isPresent() && !cookieUser.get().isBanned()) {
+                        return cookieUser.get();
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+        java.util.Optional<Person> adminUser = personRepository.findByNicknameOrEmail("admin");
+        if (adminUser.isPresent() && !adminUser.get().isBanned()) {
+            return adminUser.get();
+        }
+        return personRepository.findPrimaryStaffAccount().orElse(null);
     }
 
 

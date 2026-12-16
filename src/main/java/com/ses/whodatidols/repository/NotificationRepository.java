@@ -70,7 +70,8 @@ public class NotificationRepository {
                                ELSE COALESCE(
                                    (SELECT E.slug FROM Episode E WHERE E.ID = N.ContentID),
                                    (SELECT S.slug FROM Series S WHERE S.ID = N.ContentID),
-                                   (SELECT M.slug FROM Movie M WHERE M.ID = N.ContentID)
+                                   (SELECT M.slug FROM Movie M WHERE M.ID = N.ContentID),
+                                   (SELECT U.Slug FROM Upcoming U WHERE U.ID = N.ContentID)
                                )
                            END as slug
                     FROM Notifications N
@@ -101,6 +102,12 @@ public class NotificationRepository {
                                     AND (S.SeriesType IS NULL OR S.SeriesType NOT IN ('BL', 'GL'))
                                     AND NOT EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S.ID AND SC.CategoryID IN (52, 63))
                               )
+                              OR
+                              EXISTS (
+                                  SELECT 1 FROM Upcoming U
+                                  WHERE U.ID = N.ContentID
+                                    AND (U.isBl = 0 OR U.isBl IS NULL)
+                              )
                           ))
                           OR
                           (N.Type = 'CommentReply' AND (
@@ -128,6 +135,12 @@ public class NotificationRepository {
                                     AND (S.SeriesType IS NULL OR S.SeriesType NOT IN ('BL', 'GL'))
                                     AND NOT EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S.ID AND SC.CategoryID IN (52, 63))
                               )
+                              OR
+                              EXISTS (
+                                  SELECT 1 FROM Upcoming U
+                                  WHERE U.ID = N.ContentID
+                                    AND (U.isBl = 0 OR U.isBl IS NULL)
+                              )
                           ))
                       )
                     ORDER BY N.CreatedAt DESC
@@ -145,7 +158,8 @@ public class NotificationRepository {
                                ELSE COALESCE(
                                    (SELECT E.slug FROM Episode E WHERE E.ID = N.ContentID),
                                    (SELECT S.slug FROM Series S WHERE S.ID = N.ContentID),
-                                   (SELECT M.slug FROM Movie M WHERE M.ID = N.ContentID)
+                                   (SELECT M.slug FROM Movie M WHERE M.ID = N.ContentID),
+                                   (SELECT U.Slug FROM Upcoming U WHERE U.ID = N.ContentID)
                                )
                            END as slug
                     FROM Notifications N
@@ -175,6 +189,12 @@ public class NotificationRepository {
                                     AND (S.isBl = 0 OR S.isBl IS NULL) 
                                     AND (S.SeriesType IS NULL OR S.SeriesType NOT IN ('BL', 'GL'))
                                     AND NOT EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S.ID AND SC.CategoryID IN (52, 63))
+                              )
+                              OR
+                              EXISTS (
+                                  SELECT 1 FROM Upcoming U
+                                  WHERE U.ID = N.ContentID
+                                    AND (U.isBl = 0 OR U.isBl IS NULL)
                               )
                           ))
                       )
@@ -225,6 +245,12 @@ public class NotificationRepository {
                                     AND (S.SeriesType IS NULL OR S.SeriesType NOT IN ('BL', 'GL'))
                                     AND NOT EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S.ID AND SC.CategoryID IN (52, 63))
                               )
+                              OR
+                              EXISTS (
+                                  SELECT 1 FROM Upcoming U
+                                  WHERE U.ID = N.ContentID
+                                    AND (U.isBl = 0 OR U.isBl IS NULL)
+                              )
                           ))
                           OR
                           (N.Type = 'CommentReply' AND (
@@ -251,6 +277,12 @@ public class NotificationRepository {
                                     AND (S.isBl = 0 OR S.isBl IS NULL) 
                                     AND (S.SeriesType IS NULL OR S.SeriesType NOT IN ('BL', 'GL'))
                                     AND NOT EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S.ID AND SC.CategoryID IN (52, 63))
+                              )
+                              OR
+                              EXISTS (
+                                  SELECT 1 FROM Upcoming U
+                                  WHERE U.ID = N.ContentID
+                                    AND (U.isBl = 0 OR U.isBl IS NULL)
                               )
                           ))
                       )
@@ -287,6 +319,12 @@ public class NotificationRepository {
                                     AND (S.isBl = 0 OR S.isBl IS NULL) 
                                     AND (S.SeriesType IS NULL OR S.SeriesType NOT IN ('BL', 'GL'))
                                     AND NOT EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S.ID AND SC.CategoryID IN (52, 63))
+                              )
+                              OR
+                              EXISTS (
+                                  SELECT 1 FROM Upcoming U
+                                  WHERE U.ID = N.ContentID
+                                    AND (U.isBl = 0 OR U.isBl IS NULL)
                               )
                           ))
                       )

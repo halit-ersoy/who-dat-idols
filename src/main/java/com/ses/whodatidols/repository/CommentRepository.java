@@ -28,11 +28,30 @@ public class CommentRepository {
             Integer count = jdbcTemplate.queryForObject(checkSql, Integer.class);
             if (count != null && count == 0) {
                 jdbcTemplate.execute("ALTER TABLE Comments ADD IsApproved BIT DEFAULT 0 NOT NULL");
-                // Optional: Update existing comments to be approved
                 jdbcTemplate.execute("UPDATE Comments SET IsApproved = 1");
             }
+            ensureCommentColumn("ModerationStatus", "NVARCHAR(32) NULL");
+            ensureCommentColumn("ModerationReason", "NVARCHAR(64) NULL");
+            ensureCommentColumn("AiNote", "NVARCHAR(500) NULL");
+            ensureCommentColumn("ModerationConfidence", "FLOAT NULL");
+            ensureCommentColumn("ModeratedAt", "DATETIME2 NULL");
+            ensureCommentColumn("BldNotifyPending", "BIT NULL DEFAULT 0");
+            jdbcTemplate.execute("""
+                UPDATE Comments
+                SET ModerationStatus = CASE WHEN IsApproved = 1 THEN 'APPROVED' ELSE 'PENDING_REVIEW' END
+                WHERE ModerationStatus IS NULL
+            """);
         } catch (Exception e) {
             System.err.println("Schema update failed: " + e.getMessage());
+        }
+    }
+
+    private void ensureCommentColumn(String columnName, String columnDefinition) {
+        Integer cnt = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Comments' AND COLUMN_NAME = ?",
+                Integer.class, columnName);
+        if (cnt != null && cnt == 0) {
+            jdbcTemplate.execute("ALTER TABLE Comments ADD [" + columnName + "] " + columnDefinition);
         }
     }
 
@@ -130,16 +149,58 @@ public class CommentRepository {
     }
 
     public UUID addComment(String idOrSlug, String cookie, String text, boolean spoiler, UUID parentId) {
+        return addCommentWithModeration(idOrSlug, cookie, text, spoiler, parentId,
+                null, "PENDING_AI", "ANALYZING", null, null);
+    }
+
+    public UUID addCommentWithModeration(String idOrSlug,
+                                         String cookie,
+                                         String text,
+                                         boolean spoiler,
+                                         UUID parentId,
+                                         Boolean forceApproved,
+                                         String moderationStatus,
+                                         String moderationReason,
+                                         String aiNote,
+                                         Double confidence) {
         UUID newCommentId = UUID.randomUUID();
+        boolean approvedFlag = Boolean.TRUE.equals(forceApproved);
         String sql = """
-                    INSERT INTO Comments (ID, ContentId, UserId, Text, Spoiler, Nickname, ParentId, IsApproved, CreatedAt)
+                    INSERT INTO Comments (ID, ContentId, UserId, Text, Spoiler, Nickname, ParentId, IsApproved, CreatedAt,
+                                          ModerationStatus, ModerationReason, AiNote, ModerationConfidence, ModeratedAt)
                     SELECT ?, COALESCE(
                         TRY_CAST(? AS UNIQUEIDENTIFIER),
                         (SELECT TOP 1 ID FROM Upcoming WHERE Slug = ? OR Name = ?),
                         (SELECT TOP 1 ID FROM Episode WHERE Slug = ? OR Name = ?),
                         (SELECT TOP 1 ID FROM Series WHERE Slug = ? OR Name = ?),
                         (SELECT TOP 1 ID FROM Movie WHERE Slug = ? OR Name = ?)
-                    ), ID, ?, ?, Nickname, TRY_CAST(? AS UNIQUEIDENTIFIER), CASE WHEN Role IN ('ADMIN', 'SUPER_ADMIN', 'KURUCU', 'GELISTIRICI') THEN 1 ELSE 0 END, ?
+                    ), ID, ?, ?, Nickname, TRY_CAST(? AS UNIQUEIDENTIFIER),
+                    CASE
+                        WHEN ? = 1 THEN 1
+                        WHEN Role IN ('ADMIN', 'SUPER_ADMIN', 'KURUCU', 'GELISTIRICI') THEN 1
+                        ELSE 0
+                    END,
+                    ?,
+                    CASE
+                        WHEN Role IN ('ADMIN', 'SUPER_ADMIN', 'KURUCU', 'GELISTIRICI') THEN 'AUTO_APPROVED'
+                        ELSE ?
+                    END,
+                    CASE
+                        WHEN Role IN ('ADMIN', 'SUPER_ADMIN', 'KURUCU', 'GELISTIRICI') THEN 'TRUSTED_STAFF'
+                        ELSE ?
+                    END,
+                    CASE
+                        WHEN Role IN ('ADMIN', 'SUPER_ADMIN', 'KURUCU', 'GELISTIRICI') THEN N'Yetkili hesap yorumu otomatik onaylandı.'
+                        ELSE ?
+                    END,
+                    CASE
+                        WHEN Role IN ('ADMIN', 'SUPER_ADMIN', 'KURUCU', 'GELISTIRICI') THEN 1.0
+                        ELSE ?
+                    END,
+                    CASE
+                        WHEN Role IN ('ADMIN', 'SUPER_ADMIN', 'KURUCU', 'GELISTIRICI') OR ? = 1 OR ? = 'PENDING_REVIEW' THEN GETUTCDATE()
+                        ELSE NULL
+                    END
                     FROM Person WHERE ID = [dbo].[ResolveUserIdByCookie](TRY_CAST(? AS UNIQUEIDENTIFIER)) AND isBanned = 0
                 """;
         int affected = jdbcTemplate.update(sql,
@@ -148,7 +209,14 @@ public class CommentRepository {
                 text,
                 spoiler,
                 parentId != null ? parentId.toString() : null,
+                approvedFlag ? 1 : 0,
                 java.sql.Timestamp.from(Instant.now()),
+                moderationStatus,
+                moderationReason,
+                aiNote,
+                confidence,
+                approvedFlag ? 1 : 0,
+                moderationStatus,
                 cookie);
 
         if (affected == 0) {
@@ -176,7 +244,11 @@ public class CommentRepository {
                         COALESCE(m.Name, s.Name, (e.name + ' S' + CAST(e.SeasonNumber AS VARCHAR) + 'E' + CAST(e.EpisodeNumber AS VARCHAR)), (u.Name + ' (Beklenen)')) as ContentName,
                         COALESCE(m.Slug, e.Slug, u.Slug, CAST(c.ContentId AS VARCHAR(36))) as ContentSlug,
                         p.Role,
-                        p.isVerified
+                        p.isVerified,
+                        c.ModerationStatus,
+                        c.ModerationReason,
+                        c.AiNote,
+                        c.ModerationConfidence
                     FROM Comments c
                     LEFT JOIN Person p ON c.UserId = p.ID
                     LEFT JOIN Movie m ON c.ContentId = m.ID
@@ -204,7 +276,11 @@ public class CommentRepository {
                         COALESCE(m.Name, s.Name, (e.name + ' S' + CAST(e.SeasonNumber AS VARCHAR) + 'E' + CAST(e.EpisodeNumber AS VARCHAR)), (u.Name + ' (Beklenen)')) as ContentName,
                         COALESCE(m.Slug, e.Slug, u.Slug, CAST(c.ContentId AS VARCHAR(36))) as ContentSlug,
                         p.Role,
-                        p.isVerified
+                        p.isVerified,
+                        c.ModerationStatus,
+                        c.ModerationReason,
+                        c.AiNote,
+                        c.ModerationConfidence
                     FROM Comments c
                     LEFT JOIN Person p ON c.UserId = p.ID
                     LEFT JOIN Movie m ON c.ContentId = m.ID
@@ -218,7 +294,116 @@ public class CommentRepository {
     }
 
     public void approveComment(UUID commentId) {
-        jdbcTemplate.update("UPDATE Comments SET IsApproved = 1 WHERE ID = ?", commentId.toString());
+        jdbcTemplate.update(
+                "UPDATE Comments SET IsApproved = 1, ModerationStatus = 'APPROVED_BY_ADMIN', ModeratedAt = GETUTCDATE() WHERE ID = ?",
+                commentId.toString());
+    }
+
+    public UUID getCommentAuthorId(UUID commentId) {
+        try {
+            String uid = jdbcTemplate.queryForObject(
+                    "SELECT CAST(UserId AS NVARCHAR(36)) FROM Comments WHERE ID = ?",
+                    String.class, commentId.toString());
+            return uid != null ? UUID.fromString(uid) : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public java.util.Map<String, Object> findCommentSummary(UUID commentId) {
+        if (commentId == null) return null;
+        try {
+            return jdbcTemplate.queryForMap("""
+                    SELECT c.ID, c.ContentId, c.UserId, c.IsApproved,
+                           COALESCE(p.Nickname, c.Nickname) AS Nickname,
+                           c.ParentId
+                    FROM Comments c
+                    LEFT JOIN Person p ON c.UserId = p.ID
+                    WHERE c.ID = ?
+                    """, commentId.toString());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public UUID addAdminReply(UUID contentId,
+                              UUID replierUserId,
+                              String replierNickname,
+                              String text,
+                              boolean spoiler,
+                              UUID parentId) {
+        UUID replyId = UUID.randomUUID();
+        String safeNickname = (replierNickname != null && !replierNickname.isBlank()) ? replierNickname.trim() : "Admin";
+        jdbcTemplate.update("""
+                INSERT INTO Comments (ID, ContentId, UserId, Text, Spoiler, Nickname, ParentId, IsApproved, CreatedAt,
+                                      ModerationStatus, ModerationReason, AiNote, ModerationConfidence, ModeratedAt)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 'AUTO_APPROVED', 'TRUSTED_STAFF', N'Admin panelinden yanıtlandı.', 1.0, GETUTCDATE())
+                """,
+                replyId.toString(),
+                contentId.toString(),
+                replierUserId != null ? replierUserId.toString() : null,
+                text,
+                spoiler,
+                safeNickname,
+                parentId != null ? parentId.toString() : null,
+                java.sql.Timestamp.from(Instant.now()));
+        return replyId;
+    }
+
+    public java.util.Map<String, Object> getReplyNotificationData(UUID commentId) {
+        if (commentId == null) return null;
+        String sql = """
+                SELECT
+                    c.ID AS CommentId,
+                    c.Text AS ReplyText,
+                    c.UserId AS ReplierId,
+                    COALESCE(p_replier.Nickname, c.Nickname) AS ReplierNickname,
+                    c.ContentId,
+                    parent.ID AS ParentCommentId,
+                    parent.UserId AS ParentAuthorId,
+                    p_parent.Nickname AS ParentAuthorNickname,
+                    p_parent.isBanned AS ParentBanned,
+                    COALESCE(
+                        m.Name,
+                        (CASE WHEN e.ID IS NOT NULL THEN
+                            COALESCE((SELECT TOP 1 s2.Name FROM Series s2 WHERE s2.ID = e.SeriesId) + ' ', '')
+                            + CAST(e.SeasonNumber AS VARCHAR) + '. Sezon ' + CAST(e.EpisodeNumber AS VARCHAR) + '. Bölüm'
+                        ELSE NULL END),
+                        s.Name,
+                        u.Name,
+                        'İçerik'
+                    ) AS ContentName,
+                    COALESCE(e.Slug, m.Slug, s.Slug, u.Slug, CAST(c.ContentId AS VARCHAR(36))) AS ContentSlug,
+                    CASE WHEN (
+                        EXISTS (SELECT 1 FROM MovieCategories MC WHERE MC.MovieID = c.ContentId AND MC.CategoryID IN (52, 63))
+                        OR EXISTS (SELECT 1 FROM Movie M2 WHERE M2.ID = c.ContentId AND (M2.MovieType IN ('BL', 'GL') OR M2.isBl = 1))
+                        OR EXISTS (SELECT 1 FROM Episode E2 JOIN Series S2 ON S2.ID = E2.SeriesId WHERE E2.ID = c.ContentId AND (S2.SeriesType IN ('BL', 'GL') OR S2.isBl = 1 OR EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S2.ID AND SC.CategoryID IN (52, 63))))
+                        OR EXISTS (SELECT 1 FROM Series S2 WHERE S2.ID = c.ContentId AND (S2.SeriesType IN ('BL', 'GL') OR S2.isBl = 1 OR EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S2.ID AND SC.CategoryID IN (52, 63))))
+                        OR EXISTS (SELECT 1 FROM Upcoming U2 WHERE U2.ID = c.ContentId AND U2.isBl = 1)
+                    ) THEN 1 ELSE 0 END AS IsBlContent
+                FROM Comments c
+                JOIN Comments parent ON c.ParentId = parent.ID
+                LEFT JOIN Person p_replier ON c.UserId = p_replier.ID
+                JOIN Person p_parent ON parent.UserId = p_parent.ID
+                LEFT JOIN Movie m ON c.ContentId = m.ID
+                LEFT JOIN Episode e ON c.ContentId = e.ID
+                LEFT JOIN Series s ON c.ContentId = s.ID
+                LEFT JOIN Upcoming u ON c.ContentId = u.ID
+                WHERE c.ID = ? AND c.IsApproved = 1
+                """;
+        try {
+            return jdbcTemplate.queryForMap(sql, commentId.toString());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public void markBldNotifyPending(UUID commentId) {
+        if (commentId == null) return;
+        try {
+            jdbcTemplate.update("UPDATE Comments SET BldNotifyPending = 1 WHERE ID = ?", commentId.toString());
+        } catch (Exception ignored) {
+        }
     }
 
     public void rejectComment(UUID commentId) {
@@ -402,6 +587,29 @@ public class CommentRepository {
 
             try {
                 vm.setVerified(rs.getBoolean("isVerified"));
+            } catch (SQLException ignored) {
+            }
+
+            try {
+                vm.setModerationStatus(rs.getString("ModerationStatus"));
+            } catch (SQLException ignored) {
+            }
+
+            try {
+                vm.setModerationReason(rs.getString("ModerationReason"));
+            } catch (SQLException ignored) {
+            }
+
+            try {
+                vm.setAiNote(rs.getString("AiNote"));
+            } catch (SQLException ignored) {
+            }
+
+            try {
+                Object confObj = rs.getObject("ModerationConfidence");
+                if (confObj instanceof Number n) {
+                    vm.setModerationConfidence(n.doubleValue());
+                }
             } catch (SQLException ignored) {
             }
 

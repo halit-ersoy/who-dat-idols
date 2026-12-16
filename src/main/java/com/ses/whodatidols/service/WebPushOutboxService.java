@@ -151,6 +151,13 @@ public class WebPushOutboxService {
                 LEFT JOIN Series s ON c.ContentId = s.ID
                 LEFT JOIN Upcoming u ON c.ContentId = u.ID
                 WHERE c.ID = ?
+                  AND NOT (
+                      EXISTS (SELECT 1 FROM MovieCategories MC WHERE MC.MovieID = c.ContentId AND MC.CategoryID IN (52, 63))
+                      OR EXISTS (SELECT 1 FROM Movie M2 WHERE M2.ID = c.ContentId AND (M2.MovieType IN ('BL', 'GL') OR M2.isBl = 1))
+                      OR EXISTS (SELECT 1 FROM Episode E2 JOIN Series S2 ON S2.ID = E2.SeriesId WHERE E2.ID = c.ContentId AND (S2.SeriesType IN ('BL', 'GL') OR S2.isBl = 1 OR EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S2.ID AND SC.CategoryID IN (52, 63))))
+                      OR EXISTS (SELECT 1 FROM Series S2 WHERE S2.ID = c.ContentId AND (S2.SeriesType IN ('BL', 'GL') OR S2.isBl = 1 OR EXISTS (SELECT 1 FROM SeriesCategories SC WHERE SC.SeriesID = S2.ID AND SC.CategoryID IN (52, 63))))
+                      OR EXISTS (SELECT 1 FROM Upcoming U2 WHERE U2.ID = c.ContentId AND U2.isBl = 1)
+                  )
             """;
 
             List<Map<String, Object>> rows = jdbcTemplate.queryForList(query, commentId.toString());

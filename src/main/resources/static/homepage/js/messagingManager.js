@@ -165,18 +165,35 @@ function showToast(conv) {
         document.body.appendChild(container);
     }
 
+    const iconClass = conv.iconClass || 'fas fa-message';
+    const title = conv.title || conv.senderNickname || 'Bildirim';
+    const body = conv.content || conv.message || '';
+    const targetUrl = conv.url || '/messages';
+
     const toast = document.createElement('div');
     toast.className = 'toast-notification';
-    toast.innerHTML = `
-        <div class="toast-icon"><i class="fas fa-message"></i></div>
-        <div class="toast-content">
-            <div class="toast-title">${conv.senderNickname}</div>
-            <div class="toast-message">${conv.content}</div>
-        </div>
-    `;
+    const iconWrap = document.createElement('div');
+    iconWrap.className = 'toast-icon';
+    const iconEl = document.createElement('i');
+    iconEl.className = iconClass;
+    iconWrap.appendChild(iconEl);
+
+    const contentWrap = document.createElement('div');
+    contentWrap.className = 'toast-content';
+    const titleEl = document.createElement('div');
+    titleEl.className = 'toast-title';
+    titleEl.textContent = title;
+    const msgEl = document.createElement('div');
+    msgEl.className = 'toast-message';
+    msgEl.textContent = body;
+    contentWrap.appendChild(titleEl);
+    contentWrap.appendChild(msgEl);
+
+    toast.appendChild(iconWrap);
+    toast.appendChild(contentWrap);
 
     toast.onclick = () => {
-        window.location.href = '/messages';
+        window.location.href = targetUrl;
     };
 
     container.appendChild(toast);
@@ -222,6 +239,35 @@ function connectWebSocket() {
                 updateMessageBadge(false);
             } catch (e) {
                 console.error("Error processing incoming WebSocket message:", e);
+            }
+        });
+
+        stompClient.subscribe('/topic/notifications/' + nickname, function (notifOutput) {
+            try {
+                const notifData = JSON.parse(notifOutput.body);
+                if (notifData.type === 'COMMENT_REPLY') {
+                    playNotificationSound();
+                    const targetUrl = notifData.url || (notifData.contentSlug ? `/${notifData.contentSlug}#comments` : '/');
+                    showToast({
+                        title: notifData.title || 'Yorumunuza Yanıt Geldi',
+                        content: notifData.message || notifData.text || '',
+                        iconClass: 'fas fa-reply',
+                        url: targetUrl
+                    });
+
+                    const notifBadge = document.getElementById('notification-badge');
+                    if (notifBadge) {
+                        const current = parseInt(notifBadge.textContent || '0', 10) || 0;
+                        notifBadge.textContent = current + 1;
+                        notifBadge.style.display = 'flex';
+                    }
+
+                    if (typeof window.wdiRefreshNotifications === 'function') {
+                        window.wdiRefreshNotifications();
+                    }
+                }
+            } catch (e) {
+                console.error("Error processing incoming WebSocket notification:", e);
             }
         });
     }, function (error) {

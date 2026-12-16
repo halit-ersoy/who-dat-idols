@@ -395,6 +395,27 @@ public class PersonRepository {
         }, usernameOrEmail, usernameOrEmail);
     }
 
+    public Optional<Person> findPrimaryStaffAccount() {
+        ensureSchema();
+        String sql = """
+                SELECT TOP 1 ID, nickname, name, surname, email, password, isBanned, banReason, role, allowMessages, isVerified, bio, createdAt, showWatchHistory, showLists, showComments, showRequests, isProfilePublic, avatarFrame, profileTitle
+                FROM [WhoDatIdols].[dbo].[Person]
+                WHERE isBanned = 0 AND role IN ('KURUCU', 'SUPER_ADMIN', 'ADMIN', 'GELISTIRICI')
+                ORDER BY CASE role
+                    WHEN 'KURUCU' THEN 1
+                    WHEN 'SUPER_ADMIN' THEN 2
+                    WHEN 'ADMIN' THEN 3
+                    ELSE 4
+                END, createdAt ASC
+                """;
+        return jdbcTemplate.query(sql, (rs) -> {
+            if (rs.next()) {
+                return Optional.of(mapFullPerson(rs));
+            }
+            return Optional.empty();
+        });
+    }
+
     private Person mapFullPerson(java.sql.ResultSet rs) throws java.sql.SQLException {
         Person p = new Person();
         p.setId(UUID.fromString(rs.getString("ID")));

@@ -13,7 +13,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="stylesheet" href="/elements/variables.css">
-    <link rel="stylesheet" href="/panel/css/panel.css?v=23">
+    <link rel="stylesheet" href="/panel/css/panel.css?v=25">
     <script src="/homepage/js/devtools-protection.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
@@ -2074,11 +2074,30 @@
                                     <div class="filter-slider"></div>
                                 </div>
                             </div>
+                            <button id="runAiModerationBtn" type="button" class="btn btn-sm btn-primary" title="Bekleyen yorumları Gemini 3.5 Flash-Lite ile şimdi tara">
+                                <i class="fas fa-robot"></i> AI ile Tara
+                            </button>
                             <button id="refreshCommentsBtn" class="btn btn-sm btn-secondary">
                                 <i class="fas fa-sync-alt"></i> Yenile
                             </button>
                         </div>
                     </div>
+                    <div class="cm-toolbar" id="commentModerationToolbar">
+                        <div class="cm-ai-pill">
+                            <i class="fas fa-microchip"></i>
+                            <span>Hibrit Moderasyon: Ön Filtre + Gemini 3.5 Flash-Lite</span>
+                        </div>
+                        <div class="cm-reason-filters" id="commentReasonFilters">
+                            <button type="button" class="cm-filter-pill active" data-reason="ALL">Tümü</button>
+                            <button type="button" class="cm-filter-pill" data-reason="ADMIN_INQUIRY">Admin Sorusu</button>
+                            <button type="button" class="cm-filter-pill" data-reason="PROFANITY_OR_TOXIC">Küfür / Hakaret</button>
+                            <button type="button" class="cm-filter-pill" data-reason="SPAM_OR_AD">Spam / Reklam</button>
+                            <button type="button" class="cm-filter-pill" data-reason="UNMARKED_SPOILER">İşaretsiz Spoiler</button>
+                            <button type="button" class="cm-filter-pill" data-reason="LOW_CONFIDENCE,FAIL_SAFE">Düşük Güven / Fail-Safe</button>
+                            <button type="button" class="cm-filter-pill" data-reason="ANALYZING">AI İnceliyor</button>
+                        </div>
+                    </div>
+                    <div id="commentModerationNotice" class="cm-notice" style="display: none;"></div>
                     <div class="table-container">
                         <table class="admin-table" id="commentsTable">
                             <thead>
@@ -3863,7 +3882,7 @@
         </div>
     </div>
 
-    <script src="/panel/js/panel.js?v=23"></script>
+    <script src="/panel/js/panel.js?v=25"></script>
 </body>
 
 </html>

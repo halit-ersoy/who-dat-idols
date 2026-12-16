@@ -4,6 +4,8 @@ import com.ses.whodatidols.repository.BadgeRepository;
 import com.ses.whodatidols.repository.CommentRepository;
 import com.ses.whodatidols.repository.PersonRepository;
 import com.ses.whodatidols.service.BadgeService;
+import com.ses.whodatidols.service.CommentModerationService;
+import com.ses.whodatidols.service.CommentReplyNotificationService;
 import com.ses.whodatidols.service.WebPushOutboxService;
 import com.ses.whodatidols.viewmodel.CommentViewModel;
 import org.springframework.http.HttpStatus;
@@ -21,17 +23,32 @@ public class CommentController {
     private final BadgeService badgeService;
     private final BadgeRepository badgeRepository;
     private final PersonRepository personRepository;
+    private final CommentModerationService commentModerationService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CommentReplyNotificationService commentReplyNotificationService;
 
     public CommentController(CommentRepository commentRepository,
                              WebPushOutboxService webPushOutboxService,
                              BadgeService badgeService,
                              BadgeRepository badgeRepository,
                              PersonRepository personRepository) {
+        this(commentRepository, webPushOutboxService, badgeService, badgeRepository, personRepository, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public CommentController(CommentRepository commentRepository,
+                             WebPushOutboxService webPushOutboxService,
+                             BadgeService badgeService,
+                             BadgeRepository badgeRepository,
+                             PersonRepository personRepository,
+                             CommentModerationService commentModerationService) {
         this.commentRepository = commentRepository;
         this.webPushOutboxService = webPushOutboxService;
         this.badgeService = badgeService;
         this.badgeRepository = badgeRepository;
         this.personRepository = personRepository;
+        this.commentModerationService = commentModerationService;
     }
 
     @GetMapping("/comments")
@@ -92,13 +109,27 @@ public class CommentController {
         }
 
         try {
-            UUID newCommentId = commentRepository.addComment(id, cookie, text, spoiler, parentId);
-            if (parentId != null) {
-                // If comment is auto-approved (e.g. staff), this enqueues push; if not approved yet, it silently returns
-                webPushOutboxService.enqueueCommentReplyNotification(newCommentId);
-            }
             UUID uid = personRepository.findUserIdByCookie(cookie);
-            if (uid != null) badgeService.evaluateUserBadges(uid);
+            UUID newCommentId;
+            boolean approvedImmediately;
+            if (commentModerationService != null) {
+                CommentModerationService.PreFilterResult pre = commentModerationService.evaluatePreFilter(uid, text);
+                approvedImmediately = pre.approved();
+                newCommentId = commentRepository.addCommentWithModeration(
+                        id, cookie, text, spoiler, parentId,
+                        pre.approved(), pre.status(), pre.reason(), pre.note(), pre.confidence());
+            } else {
+                newCommentId = commentRepository.addComment(id, cookie, text, spoiler, parentId);
+                approvedImmediately = false;
+            }
+            if (parentId != null) {
+                // If comment is auto-approved (e.g. staff), dispatch Web Push & in-site notifications
+                webPushOutboxService.enqueueCommentReplyNotification(newCommentId);
+                if (approvedImmediately && commentReplyNotificationService != null) {
+                    commentReplyNotificationService.notifyInSiteAndRealtime(newCommentId);
+                }
+            }
+            if (uid != null && approvedImmediately) badgeService.evaluateUserBadges(uid);
             return ResponseEntity.ok().build();
         } catch (RuntimeException e) {
             if (e.getMessage() != null && e.getMessage().contains("Unauthorized or Banned")) {

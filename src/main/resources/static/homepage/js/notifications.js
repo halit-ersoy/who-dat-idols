@@ -34,6 +34,9 @@ export function initNotifications() {
         }
     }
 
+    // Expose refresh helper for real-time WebSocket updates
+    window.wdiRefreshNotifications = fetchNotifications;
+
     // Fetch notifications on load
     fetchNotifications();
 

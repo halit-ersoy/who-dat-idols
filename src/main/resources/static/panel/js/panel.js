@@ -5354,19 +5354,58 @@ document.addEventListener('DOMContentLoaded', function () {
        =========================================================== */
     const commentsTableBody = document.querySelector('#commentsTable tbody');
     const refreshCommentsBtn = document.getElementById('refreshCommentsBtn');
+    const runAiModerationBtn = document.getElementById('runAiModerationBtn');
+    const commentReasonFilterContainer = document.getElementById('commentReasonFilters');
     let currentCommentTab = 'pending';
+    let currentCommentReasonFilter = 'ALL';
+    let cachedPendingComments = [];
 
     const commentFilterRadios = document.querySelectorAll('input[name="commentModerationFilter"]');
     if (commentFilterRadios) {
         commentFilterRadios.forEach(radio => {
             radio.addEventListener('change', function () {
                 currentCommentTab = this.value;
+                if (commentReasonFilterContainer) {
+                    commentReasonFilterContainer.style.display = currentCommentTab === 'pending' ? 'flex' : 'none';
+                }
                 if (currentCommentTab === 'pending') {
                     fetchPendingComments();
                 } else {
                     fetchApprovedComments();
                 }
             });
+        });
+    }
+
+    if (commentReasonFilterContainer) {
+        commentReasonFilterContainer.querySelectorAll('.cm-filter-pill').forEach(pill => {
+            pill.addEventListener('click', () => {
+                commentReasonFilterContainer.querySelectorAll('.cm-filter-pill').forEach(p => p.classList.remove('active'));
+                pill.classList.add('active');
+                currentCommentReasonFilter = pill.dataset.reason || 'ALL';
+                renderPendingCommentsList();
+            });
+        });
+    }
+
+    if (runAiModerationBtn) {
+        runAiModerationBtn.addEventListener('click', async () => {
+            const origHtml = runAiModerationBtn.innerHTML;
+            runAiModerationBtn.disabled = true;
+            runAiModerationBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Taranıyor...';
+            try {
+                const res = await fetch('/admin/comment-moderation/run-batch', { method: 'POST' });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    alert(data.message || 'AI taraması başlatılamadı.');
+                }
+                fetchPendingComments();
+            } catch (err) {
+                alert('AI taraması sırasında hata: ' + err.message);
+            } finally {
+                runAiModerationBtn.disabled = false;
+                runAiModerationBtn.innerHTML = origHtml;
+            }
         });
     }
 
@@ -5381,17 +5420,67 @@ document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('.nav-link').forEach(link => {
         link.addEventListener('click', function () {
             if (this.getAttribute('data-section') === 'comments-section') {
-                fetchPendingComments();
                 currentCommentTab = 'pending';
-                // Reset toggle to pending
+                if (commentReasonFilterContainer) commentReasonFilterContainer.style.display = 'flex';
+                fetchPendingComments();
                 const pendingRadio = document.getElementById('commentFilterPending');
                 if (pendingRadio) pendingRadio.checked = true;
             }
         });
     });
 
+    function formatModerationBadge(comment, mode) {
+        const reason = (comment.moderationReason || '').toUpperCase();
+        const conf = typeof comment.moderationConfidence === 'number'
+            ? ` %${Math.round(comment.moderationConfidence * 100)}`
+            : '';
+        const noteHtml = comment.aiNote
+            ? `<span class="cm-ai-note">${escapeHtml(comment.aiNote)}</span>`
+            : '';
+
+        const metaMap = {
+            'ADMIN_INQUIRY': { cls: 'cm-reason-admin', icon: 'fa-headset', label: 'Admin Sorusu' },
+            'PROFANITY_OR_TOXIC': { cls: 'cm-reason-toxic', icon: 'fa-shield-virus', label: 'Küfür / Hakaret' },
+            'SPAM_OR_AD': { cls: 'cm-reason-spam', icon: 'fa-ban', label: 'Spam / Reklam' },
+            'UNMARKED_SPOILER': { cls: 'cm-reason-spoiler', icon: 'fa-eye-slash', label: 'İşaretsiz Spoiler' },
+            'LOW_CONFIDENCE': { cls: 'cm-reason-warn', icon: 'fa-balance-scale', label: 'Düşük Güven' },
+            'FAIL_SAFE': { cls: 'cm-reason-warn', icon: 'fa-exclamation-triangle', label: 'Fail-Safe' },
+            'ANALYZING': { cls: 'cm-reason-analyzing', icon: 'fa-robot', label: 'AI İnceliyor' },
+            'TRUSTED_STAFF': { cls: 'cm-reason-ok', icon: 'fa-user-shield', label: 'Yetkili Hesap' },
+            'NORMAL': { cls: 'cm-reason-ok', icon: 'fa-robot', label: 'AI Otomatik Onay' }
+        };
+
+        const info = metaMap[reason] || (mode === 'pending'
+            ? { cls: 'cm-reason-warn', icon: 'fa-clock', label: 'Onay Bekliyor' }
+            : { cls: 'cm-reason-ok', icon: 'fa-check-circle', label: 'Onaylı' });
+
+        return `
+            <div class="cm-mod-wrap">
+                <span class="cm-reason-badge ${info.cls}">
+                    <i class="fas ${info.icon}"></i> ${info.label}${conf}
+                </span>
+                ${noteHtml}
+            </div>
+        `;
+    }
+
+    function showCommentNotice(message, isError = false) {
+        const box = document.getElementById('commentModerationNotice');
+        if (!box) return;
+        box.className = 'cm-notice' + (isError ? ' error' : '');
+        box.innerHTML = `<i class="fas ${isError ? 'fa-exclamation-circle' : 'fa-check-circle'}"></i><span>${escapeHtml(message)}</span>`;
+        box.style.display = 'flex';
+        clearTimeout(box._hideTimer);
+        box._hideTimer = setTimeout(() => {
+            box.style.display = 'none';
+        }, 5500);
+    }
+
     function buildCommentRow(comment, mode) {
         const tr = document.createElement('tr');
+        tr.dataset.commentId = comment.id;
+        tr.dataset.nickname = comment.nickname || 'Kullanıcı';
+        tr.dataset.mode = mode;
         const dateStr = new Date(comment.date).toLocaleString('tr-TR');
         const contentName = escapeHtml(comment.contentName || comment.contentId || 'İçerik');
         const targetLink = comment.contentSlug || comment.contentId;
@@ -5400,13 +5489,17 @@ document.addEventListener('DOMContentLoaded', function () {
         const safeText = escapeHtml(comment.comment || '');
 
         const actionBtns = mode === 'pending'
-            ? `<button class="btn btn-sm btn-success" onclick="approveComment('${comment.id}')" title="Onayla"><i class="fas fa-check"></i></button>
-               <button class="btn btn-sm btn-danger" onclick="rejectComment('${comment.id}')" title="Reddet/Sil"><i class="fas fa-times"></i></button>`
-            : `<button class="btn btn-sm btn-danger" onclick="rejectComment('${comment.id}')" title="Sil"><i class="fas fa-trash-alt"></i> Sil</button>`;
+            ? `<div class="cm-actions">
+                   <button class="btn btn-sm btn-success" onclick="approveComment('${comment.id}')" title="Onayla"><i class="fas fa-check"></i></button>
+                   <button class="btn btn-sm btn-primary" onclick="toggleCommentReplyBox('${comment.id}')" title="Onayla ve Yanıtla"><i class="fas fa-reply"></i> Yanıtla</button>
+                   <button class="btn btn-sm btn-danger" onclick="rejectComment('${comment.id}')" title="Reddet/Sil"><i class="fas fa-times"></i></button>
+               </div>`
+            : `<div class="cm-actions">
+                   <button class="btn btn-sm btn-primary" onclick="toggleCommentReplyBox('${comment.id}')" title="Yanıtla"><i class="fas fa-reply"></i> Yanıtla</button>
+                   <button class="btn btn-sm btn-danger" onclick="rejectComment('${comment.id}')" title="Sil"><i class="fas fa-trash-alt"></i> Sil</button>
+               </div>`;
 
-        const statusBadge = mode === 'pending'
-            ? `<span class="badge badge-warning">Onay Bekliyor</span>`
-            : `<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:600;background:rgba(var(--primary-rgb), 0.12);color:var(--primary-color);border:1px solid rgba(var(--primary-rgb), 0.3);"><i class="fas fa-check-circle" style="font-size:10px;"></i> Onaylı</span>`;
+        const statusBadge = formatModerationBadge(comment, mode);
 
         tr.innerHTML = `
             <td>
@@ -5426,6 +5519,143 @@ document.addEventListener('DOMContentLoaded', function () {
         return tr;
     }
 
+    window.toggleCommentReplyBox = function (commentId) {
+        if (!commentsTableBody) return;
+        const existing = commentsTableBody.querySelector(`.cm-reply-row[data-reply-for="${commentId}"]`);
+        commentsTableBody.querySelectorAll('.cm-reply-row').forEach(el => el.remove());
+        if (existing) return;
+
+        const targetRow = commentsTableBody.querySelector(`tr[data-comment-id="${commentId}"]`);
+        if (!targetRow) return;
+
+        const nickname = targetRow.dataset.nickname || 'Kullanıcı';
+        const mode = targetRow.dataset.mode || 'pending';
+        const isPending = mode === 'pending';
+
+        const replyRow = document.createElement('tr');
+        replyRow.className = 'cm-reply-row';
+        replyRow.dataset.replyFor = commentId;
+        replyRow.innerHTML = `
+            <td colspan="6">
+                <div class="cm-reply-box">
+                    <div class="cm-reply-header">
+                        <span class="cm-reply-target">
+                            <i class="fas fa-reply"></i>
+                            @${escapeHtml(nickname)} yorumuna yanıt
+                        </span>
+                        <span class="cm-reply-hint">
+                            ${isPending
+                                ? 'Gönderildiğinde kullanıcının yorumu da otomatik onaylanır'
+                                : 'Yanıt doğrudan yayınlanır ve kullanıcıya bildirim gider'}
+                        </span>
+                    </div>
+                    <textarea class="cm-reply-textarea" rows="3" maxlength="2000" placeholder="Yanıtınızı yazın... (Ctrl+Enter ile gönder)"></textarea>
+                    <div class="cm-reply-error" style="display: none;"></div>
+                    <div class="cm-reply-footer">
+                        <label class="cm-reply-spoiler">
+                            <input type="checkbox" class="cm-reply-spoiler-cb"> Spoiler içeriyor
+                        </label>
+                        <div class="cm-reply-btns">
+                            <button type="button" class="btn btn-sm btn-secondary cm-reply-cancel">İptal</button>
+                            <button type="button" class="btn btn-sm btn-primary cm-reply-submit">
+                                <i class="fas fa-paper-plane"></i> ${isPending ? 'Onayla ve Yanıtla' : 'Yanıtı Gönder'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </td>
+        `;
+
+        targetRow.insertAdjacentElement('afterend', replyRow);
+
+        const textarea = replyRow.querySelector('.cm-reply-textarea');
+        const spoilerCb = replyRow.querySelector('.cm-reply-spoiler-cb');
+        const errEl = replyRow.querySelector('.cm-reply-error');
+        const cancelBtn = replyRow.querySelector('.cm-reply-cancel');
+        const submitBtn = replyRow.querySelector('.cm-reply-submit');
+
+        cancelBtn.addEventListener('click', () => replyRow.remove());
+
+        const sendReply = async () => {
+            const text = (textarea.value || '').trim();
+            if (!text) {
+                errEl.textContent = 'Lütfen bir yanıt metni yazın.';
+                errEl.style.display = 'block';
+                textarea.focus();
+                return;
+            }
+            errEl.style.display = 'none';
+            const origHtml = submitBtn.innerHTML;
+            submitBtn.disabled = true;
+            cancelBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Gönderiliyor...';
+
+            try {
+                const res = await fetch('/admin/comment-moderation/reply', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        parentId: commentId,
+                        text: text,
+                        spoiler: Boolean(spoilerCb && spoilerCb.checked),
+                        approveParent: isPending
+                    })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.success) {
+                    errEl.textContent = data.message || 'Yanıt gönderilemedi.';
+                    errEl.style.display = 'block';
+                    submitBtn.disabled = false;
+                    cancelBtn.disabled = false;
+                    submitBtn.innerHTML = origHtml;
+                    return;
+                }
+
+                replyRow.remove();
+                const who = data.replierNickname ? `@${data.replierNickname}` : 'Yetkili';
+                showCommentNotice(
+                    isPending
+                        ? `@${nickname} yorumu onaylandı ve ${who} olarak yanıtlandı (bildirim gönderildi).`
+                        : `@${nickname} yorumu ${who} olarak yanıtlandı (bildirim gönderildi).`
+                );
+                if (currentCommentTab === 'pending') fetchPendingComments();
+                else fetchApprovedComments();
+            } catch (err) {
+                errEl.textContent = 'Bağlantı hatası: ' + err.message;
+                errEl.style.display = 'block';
+                submitBtn.disabled = false;
+                cancelBtn.disabled = false;
+                submitBtn.innerHTML = origHtml;
+            }
+        };
+
+        submitBtn.addEventListener('click', sendReply);
+        textarea.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                sendReply();
+            }
+        });
+        textarea.focus();
+    };
+
+    function renderPendingCommentsList() {
+        if (!commentsTableBody) return;
+        commentsTableBody.innerHTML = '';
+        const allowed = currentCommentReasonFilter === 'ALL'
+            ? null
+            : currentCommentReasonFilter.split(',');
+        const filtered = allowed
+            ? cachedPendingComments.filter(c => allowed.includes((c.moderationReason || '').toUpperCase()))
+            : cachedPendingComments;
+
+        if (filtered.length === 0) {
+            commentsTableBody.innerHTML = '<tr><td colspan="6" class="text-center">Bu filtreye uygun bekleyen yorum yok.</td></tr>';
+            return;
+        }
+        filtered.forEach(comment => commentsTableBody.appendChild(buildCommentRow(comment, 'pending')));
+    }
+
     function fetchPendingComments() {
         if (!commentsTableBody) return;
         commentsTableBody.innerHTML = '<tr><td colspan="6" class="text-center">Yükleniyor...</td></tr>';
@@ -5433,12 +5663,8 @@ document.addEventListener('DOMContentLoaded', function () {
         fetch('/admin/comment-moderation/pending')
             .then(res => res.json())
             .then(comments => {
-                commentsTableBody.innerHTML = '';
-                if (comments.length === 0) {
-                    commentsTableBody.innerHTML = '<tr><td colspan="6" class="text-center">Onay bekleyen yorum yok.</td></tr>';
-                    return;
-                }
-                comments.forEach(comment => commentsTableBody.appendChild(buildCommentRow(comment, 'pending')));
+                cachedPendingComments = Array.isArray(comments) ? comments : [];
+                renderPendingCommentsList();
             })
             .catch(err => {
                 console.error("Comments fetch error:", err);
