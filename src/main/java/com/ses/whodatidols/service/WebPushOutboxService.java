@@ -97,6 +97,9 @@ public class WebPushOutboxService {
             }
             payload.setUrl("/messages?user=" + senderNickname);
             payload.setTag("dm-" + senderNickname);
+            payload.setIcon("/elements/img/wdi-logo-notif.png");
+            payload.setBadge("/elements/img/wdi-logo-notif.png");
+            payload.setTimestamp(System.currentTimeMillis());
             payload.setData(Map.of(
                     "type", "DIRECT_MESSAGE",
                     "sender", senderNickname,
@@ -214,6 +217,9 @@ public class WebPushOutboxService {
             payload.setBody(bodyText);
             payload.setUrl("/" + contentSlug + "#comment-" + commentId);
             payload.setTag("comment-" + commentId);
+            payload.setIcon("/elements/img/wdi-logo-notif.png");
+            payload.setBadge("/elements/img/wdi-logo-notif.png");
+            payload.setTimestamp(System.currentTimeMillis());
             payload.setData(Map.of(
                     "type", "COMMENT_REPLY",
                     "commentId", commentId.toString(),

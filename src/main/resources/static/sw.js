@@ -29,10 +29,11 @@ self.addEventListener('push', (event) => {
         };
     }
 
+    const defaultLogo = '/elements/img/wdi-logo-notif.png';
     const title = data.title || 'Who Dat Idols';
     const body = data.body || 'Yeni bir bildiriminiz var.';
-    const icon = data.icon || '/favicon.svg';
-    const badge = data.badge || '/favicon.svg';
+    const icon = data.icon || defaultLogo;
+    const badge = data.badge || defaultLogo;
     const targetUrl = data.url || '/';
     const tag = data.tag || 'wdi-notification';
     const payloadData = data.data || {};
@@ -70,13 +71,22 @@ self.addEventListener('push', (event) => {
                 badge: badge,
                 tag: tag,
                 renotify: true,
+                vibrate: [200, 100, 200],
                 data: {
                     url: targetUrl,
                     extra: payloadData
                 }
             };
 
-            return self.registration.showNotification(title, options);
+            return self.registration.showNotification(title, options).catch(() => {
+                return self.registration.showNotification(title, {
+                    body: body,
+                    icon: defaultLogo,
+                    badge: defaultLogo,
+                    tag: tag,
+                    data: options.data
+                });
+            });
         })()
     );
 });

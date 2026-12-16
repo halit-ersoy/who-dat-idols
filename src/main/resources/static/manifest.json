@@ -1,0 +1,25 @@
+{
+  "name": "Who Dat Idols?",
+  "short_name": "WDI",
+  "description": "Asya dizileri, filmleri ve canlı izleme platformu.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0c0c0e",
+  "theme_color": "#0c0c0e",
+  "lang": "tr",
+  "icons": [
+    {
+      "src": "/elements/img/wdi-logo-notif.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/elements/img/wdi-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
