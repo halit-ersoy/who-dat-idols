@@ -58,13 +58,18 @@ class CommentReplyNotificationServiceTest {
 
         verify(notificationService).createNotification(
                 eq("Stayberry yorumunuza yanıt verdi"),
-                contains("[Bad Buddy 1. Sezon 1. Bölüm] 2. sezon haftaya geliyor!"),
+                eq("2. sezon haftaya geliyor!"),
                 eq(contentId),
                 eq("CommentReply"),
                 eq(parentAuthorId),
                 eq("bad-buddy-1-1")
         );
-        verify(messagingTemplate).convertAndSend(eq("/topic/notifications/izleyici"), any(Map.class));
+        verify(messagingTemplate).convertAndSend(
+                eq("/topic/notifications/izleyici"),
+                argThat((Object arg) -> arg instanceof Map<?, ?> map
+                        && replyId.toString().equals(map.get("commentId"))
+                        && "COMMENT_REPLY".equals(map.get("type")))
+        );
         verify(webPushOutboxService).enqueueCommentReplyNotification(replyId);
     }
 
@@ -112,7 +117,7 @@ class CommentReplyNotificationServiceTest {
 
         verify(notificationService).createNotification(
                 eq("Stayberry yorumunuza yanıt verdi"),
-                contains("[BL Dizi] 2. bölüm geliyor"),
+                eq("2. bölüm geliyor"),
                 eq(contentId),
                 eq("CommentReply"),
                 eq(parentAuthorId),

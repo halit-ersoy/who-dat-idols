@@ -83,7 +83,7 @@ public class CommentReplyNotificationService {
             String cleanText = replyText != null ? replyText.trim() : "";
             String snippet = cleanText.length() > 80 ? cleanText.substring(0, 77) + "..." : cleanText;
             String title = replierNickname + " yorumunuza yanıt verdi";
-            String message = (contentName != null && !contentName.isEmpty() ? "[" + contentName + "] " : "") + snippet;
+            String message = snippet;
 
             if (notificationService != null) {
                 notificationService.createNotification(title, message, contentId, "CommentReply", parentAuthorId, contentSlug);
@@ -102,6 +102,7 @@ public class CommentReplyNotificationService {
             if (messagingTemplate != null && parentNickname != null && !parentNickname.isBlank()) {
                 Map<String, Object> wsPayload = new HashMap<>();
                 wsPayload.put("type", "COMMENT_REPLY");
+                wsPayload.put("commentId", replyCommentId.toString());
                 wsPayload.put("title", title);
                 wsPayload.put("message", message);
                 wsPayload.put("replierNickname", replierNickname);

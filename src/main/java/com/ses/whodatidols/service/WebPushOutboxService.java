@@ -137,6 +137,7 @@ public class WebPushOutboxService {
                     c.UserId as ReplierId,
                     c.IsApproved as CommentApproved,
                     c.ContentId,
+                    c.Text as ReplyText,
                     p_replier.Nickname as ReplierNickname,
                     parent.ID as ParentCommentId,
                     parent.UserId as ParentUserId,
@@ -193,6 +194,15 @@ public class WebPushOutboxService {
             if (subscriptions.isEmpty()) return;
 
             String replierNickname = (String) row.get("ReplierNickname");
+            if (replierNickname == null || replierNickname.isBlank()) {
+                replierNickname = "Biri";
+            }
+            String replyTextRaw = (String) row.get("ReplyText");
+            String cleanReplyText = replyTextRaw != null ? replyTextRaw.trim() : "";
+            String bodyText = cleanReplyText.isEmpty()
+                    ? "Yorumunuza yeni bir yanıt geldi."
+                    : (cleanReplyText.length() > 160 ? cleanReplyText.substring(0, 157) + "..." : cleanReplyText);
+
             String contentSlug = (String) row.get("ContentSlug");
             if (contentSlug == null || contentSlug.isBlank()) {
                 contentSlug = row.get("ContentId").toString();
@@ -200,8 +210,8 @@ public class WebPushOutboxService {
 
             // Build payload
             PushPayloadDto payload = new PushPayloadDto();
-            payload.setTitle("Who Dat Idols");
-            payload.setBody(replierNickname + " yorumuna yanıt verdi.");
+            payload.setTitle(replierNickname + " yorumunuza yanıt verdi");
+            payload.setBody(bodyText);
             payload.setUrl("/" + contentSlug + "#comment-" + commentId);
             payload.setTag("comment-" + commentId);
             payload.setData(Map.of(

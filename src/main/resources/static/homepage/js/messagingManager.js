@@ -24,6 +24,75 @@ export function initMessagingManager() {
 
     // Connect to WebSocket for real-time notifications
     connectWebSocket();
+    registerServiceWorker();
+    syncWebPushIfAllowed();
+}
+
+function registerServiceWorker() {
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' })
+            .catch((err) => console.debug('SW registration error:', err));
+    }
+}
+
+function syncWebPushIfAllowed() {
+    if ('Notification' in window && Notification.permission === 'granted') {
+        const pref = localStorage.getItem('wdiNotificationsEnabled');
+        if (pref !== 'false' && window.WebPushManager && typeof window.WebPushManager.subscribe === 'function') {
+            window.WebPushManager.subscribe().catch(() => {});
+        }
+    }
+}
+
+function showBrowserNotification(title, options = {}) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') {
+        return null;
+    }
+
+    const pref = localStorage.getItem('wdiNotificationsEnabled');
+    if (pref === 'false') {
+        return null;
+    }
+
+    const defaultLogo = '/favicon.svg';
+    const finalOptions = {
+        icon: defaultLogo,
+        badge: defaultLogo,
+        tag: options.tag || ('wdi_' + Date.now()),
+        renotify: true,
+        silent: false,
+        data: {
+            url: options.url || '/'
+        },
+        ...options
+    };
+
+    try {
+        const notif = new Notification(title, finalOptions);
+        notif.onclick = function (event) {
+            event.preventDefault();
+            try { window.focus(); } catch (err) {}
+            if (typeof options.onClick === 'function') {
+                options.onClick(event);
+            } else if (options.url) {
+                window.location.href = options.url;
+            }
+            notif.close();
+        };
+        return notif;
+    } catch (e) {
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistration()
+                .then((reg) => {
+                    if (reg && typeof reg.showNotification === 'function') {
+                        return reg.showNotification(title, finalOptions);
+                    }
+                })
+                .catch((swErr) => console.debug('SW showNotification error:', swErr));
+        }
+        console.debug('showBrowserNotification error:', e);
+        return null;
+    }
 }
 
 function getNotifiedMessages() {
@@ -235,6 +304,14 @@ function connectWebSocket() {
                 // Show desktop-like toast
                 showToast(data);
 
+                if (data.senderNickname) {
+                    showBrowserNotification(data.senderNickname, {
+                        body: data.content || '',
+                        tag: `msg_${data.senderNickname}`,
+                        url: `/messages?user=${encodeURIComponent(data.senderNickname)}`
+                    });
+                }
+
                 // Instantly sync the badge with database
                 updateMessageBadge(false);
             } catch (e) {
@@ -265,6 +342,12 @@ function connectWebSocket() {
                     if (typeof window.wdiRefreshNotifications === 'function') {
                         window.wdiRefreshNotifications();
                     }
+
+                    showBrowserNotification(notifData.title || 'Yorumunuza Yanıt Geldi', {
+                        body: notifData.message || notifData.text || '',
+                        tag: notifData.commentId ? `comment-${notifData.commentId}` : `reply_${Date.now()}`,
+                        url: targetUrl
+                    });
                 }
             } catch (e) {
                 console.error("Error processing incoming WebSocket notification:", e);
