@@ -214,10 +214,10 @@ async function syncWebPushIfAllowed() {
 
     try {
         if (!window.WebPushManager) {
-            await loadScriptOnce('/elements/webPushManager.js', () => !!window.WebPushManager);
+            await loadScriptOnce('/elements/webPushManager.js?v=20261216-4', () => !!window.WebPushManager);
         }
         if (window.WebPushManager && typeof window.WebPushManager.subscribe === 'function') {
-            await window.WebPushManager.subscribe().catch(() => {});
+            await window.WebPushManager.subscribe().catch((err) => console.debug('WebPush subscribe skipped:', err));
         }
     } catch (e) {
         console.debug('WebPush auto-sync error:', e);
@@ -369,6 +369,7 @@ function startRealtimeNotificationSync(nickname) {
 
     const poll = async () => {
         if (document.visibilityState === 'hidden') return;
+        updateMessageBadge(false);
         try {
             const res = await fetch('/api/notifications?limit=10', { credentials: 'include' });
             if (!res.ok) return;
@@ -453,7 +454,10 @@ export function updateMessageBadge(isInitialLoad = false) {
         })
         .then(conversations => {
             const myNickname = localStorage.getItem('wdiUserNickname');
-            const unreadConversations = conversations.filter(c => !c.read && c.receiverNickname === myNickname);
+            const myLower = (myNickname || '').toLowerCase();
+            const unreadConversations = conversations.filter(c =>
+                !c.read && c.receiverNickname && c.receiverNickname.toLowerCase() === myLower
+            );
             const currentUnreadCount = unreadConversations.length;
 
             const notifiedMessages = getNotifiedMessages();
@@ -461,7 +465,9 @@ export function updateMessageBadge(isInitialLoad = false) {
 
             if (currentUnreadCount > 0) {
                 unreadConversations.forEach((conv, index) => {
-                    const fingerprint = `${conv.senderNickname}_${conv.timestamp}_${conv.content.substring(0, 10)}`;
+                    const fingerprint = conv.id
+                        ? `msgid_${conv.id}`
+                        : `${conv.senderNickname}_${conv.timestamp}_${(conv.content || '').substring(0, 10)}`;
                     const alreadyNotified = notifiedMessages.includes(fingerprint);
 
                     if (!alreadyNotified) {
@@ -500,9 +506,23 @@ function triggerNotification(conv) {
 
     const isMessagesPage = window.location.pathname.includes('/messages');
     const activeChat = document.body.dataset.activeChat;
+    const isCurrentActiveChat = isMessagesPage && activeChat === conv.senderNickname && !document.hidden;
 
     if (!isMessagesPage || (activeChat && activeChat !== conv.senderNickname)) {
-        showToast(conv);
+        showToast({
+            title: conv.senderNickname,
+            content: conv.content || '',
+            iconClass: 'fas fa-message',
+            url: `/messages?user=${encodeURIComponent(conv.senderNickname)}`
+        });
+    }
+
+    if (!isCurrentActiveChat && conv.senderNickname) {
+        showBrowserNotification(conv.senderNickname, {
+            body: conv.content || '',
+            tag: `msg_${conv.senderNickname}`,
+            url: `/messages?user=${encodeURIComponent(conv.senderNickname)}`
+        });
     }
 }
 
@@ -619,16 +639,35 @@ async function connectWebSocket(explicitNickname) {
                 try {
                     const data = JSON.parse(messageOutput.body);
                     if (data.type === 'READ_EVENT') return;
+                    if (data.senderNickname && data.senderNickname.toLowerCase() === nickname.toLowerCase()) {
+                        return;
+                    }
+
+                    const fp = data.id
+                        ? `msgid_${data.id}`
+                        : `${data.senderNickname}_${data.timestamp}_${(data.content || '').substring(0, 10)}`;
+                    addNotifiedMessage(fp);
 
                     playNotificationSound();
-                    showToast(data);
+                    const isMessagesPage = window.location.pathname.includes('/messages');
+                    const activeChat = document.body.dataset.activeChat;
+                    const isCurrentActiveChat = isMessagesPage && activeChat === data.senderNickname && !document.hidden;
 
-                    if (data.senderNickname) {
-                        showBrowserNotification(data.senderNickname, {
-                            body: data.content || '',
-                            tag: `msg_${data.senderNickname}`,
-                            url: `/messages?user=${encodeURIComponent(data.senderNickname)}`
+                    if (!isCurrentActiveChat) {
+                        showToast({
+                            title: data.senderNickname,
+                            content: data.content || '',
+                            iconClass: 'fas fa-message',
+                            url: `/messages?user=${encodeURIComponent(data.senderNickname || '')}`
                         });
+
+                        if (data.senderNickname) {
+                            showBrowserNotification(data.senderNickname, {
+                                body: data.content || '',
+                                tag: `msg_${data.senderNickname}`,
+                                url: `/messages?user=${encodeURIComponent(data.senderNickname)}`
+                            });
+                        }
                     }
 
                     updateMessageBadge(false);

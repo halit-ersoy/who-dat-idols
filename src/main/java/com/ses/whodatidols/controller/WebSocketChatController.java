@@ -63,17 +63,19 @@ public class WebSocketChatController {
                 return; // User is blocked
             }
 
+            String canonicalReceiver = receiver.get().getNickname();
+
             // Save to database and retrieve the freshly created Message directly with exact ID and timestamp
             Message savedMessage = messageRepository.sendMessage(senderId, receiver.get().getId(), content);
             savedMessage.setSenderNickname(senderNickname);
-            savedMessage.setReceiverNickname(receiverNickname);
+            savedMessage.setReceiverNickname(canonicalReceiver);
             savedMessage.setSenderRole(sessionAttributes.get("role") != null ? sessionAttributes.get("role").toString() : null);
             savedMessage.setReceiverRole(receiver.get().getRole());
             savedMessage.setSenderVerified(Boolean.TRUE.equals(sessionAttributes.get("isVerified")));
             savedMessage.setReceiverVerified(receiver.get().isVerified());
 
             // Publish message to both receiver and sender topics directly
-            messagingTemplate.convertAndSend("/topic/messages/" + receiverNickname, savedMessage);
+            messagingTemplate.convertAndSend("/topic/messages/" + canonicalReceiver, savedMessage);
             messagingTemplate.convertAndSend("/topic/messages/" + senderNickname, savedMessage);
 
             // Enqueue Web Push notification in transactional outbox
@@ -109,7 +111,8 @@ public class WebSocketChatController {
                         "type", "READ_EVENT",
                         "readBy", myNickname
                 );
-                messagingTemplate.convertAndSend("/topic/messages/" + otherNickname, readEventPayload);
+                String canonicalOther = otherUser.get().getNickname();
+                messagingTemplate.convertAndSend("/topic/messages/" + canonicalOther, readEventPayload);
             }
         } catch (Exception e) {
             logger.error("Error processing WebSocket read status: {}", e.getMessage(), e);

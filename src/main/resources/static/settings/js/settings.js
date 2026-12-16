@@ -391,6 +391,16 @@ function initNotificationToggles() {
     checkNotificationStatus();
 
     onBtn.addEventListener('click', async () => {
+        if (window.WebPushManager) {
+            const res = await window.WebPushManager.subscribe();
+            if (res && res.success) {
+                setNotificationPreference(true);
+            } else {
+                setNotificationPreference(false);
+                alert((res && res.message) || 'Bildirim izni reddedildi. Tarayıcı izinlerinden değiştirin.');
+            }
+            return;
+        }
         if (Notification.permission !== 'granted') {
             const perm = await Notification.requestPermission();
             if (perm === 'granted') setNotificationPreference(true);
@@ -402,8 +412,11 @@ function initNotificationToggles() {
             setNotificationPreference(true);
         }
     });
-    offBtn.addEventListener('click', () => {
+    offBtn.addEventListener('click', async () => {
         setNotificationPreference(false);
+        if (window.WebPushManager) {
+            await window.WebPushManager.unsubscribe().catch(() => {});
+        }
         if (Notification.permission === 'granted') {
             alert('Bildirimler devre dışı; tarayıcı izinleri açık.');
         }

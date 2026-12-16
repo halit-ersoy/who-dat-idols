@@ -12,6 +12,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -26,6 +27,9 @@ public class MessageController {
     private final PersonRepository personRepository;
     private final WebPushOutboxService webPushOutboxService;
     private final BadgeService badgeService;
+
+    @Autowired(required = false)
+    private SimpMessagingTemplate messagingTemplate;
 
     @Autowired
     public MessageController(MessageRepository messageRepository,
@@ -95,6 +99,25 @@ public class MessageController {
             }
 
             Message savedMessage = messageRepository.sendMessage(senderId, receiver.get().getId(), content);
+            String senderNickname = senderInfo.get("nickname") != null ? senderInfo.get("nickname").toString() : "";
+            String canonicalReceiver = receiver.get().getNickname();
+            savedMessage.setSenderNickname(senderNickname);
+            savedMessage.setReceiverNickname(canonicalReceiver);
+            savedMessage.setSenderRole(senderInfo.get("role") != null ? senderInfo.get("role").toString() : null);
+            savedMessage.setReceiverRole(receiver.get().getRole());
+            Object svObj = senderInfo.get("isVerified");
+            savedMessage.setSenderVerified(Boolean.TRUE.equals(svObj) || (svObj instanceof Number n && n.intValue() == 1));
+            savedMessage.setReceiverVerified(receiver.get().isVerified());
+
+            if (messagingTemplate != null) {
+                if (canonicalReceiver != null && !canonicalReceiver.isBlank()) {
+                    messagingTemplate.convertAndSend("/topic/messages/" + canonicalReceiver, savedMessage);
+                }
+                if (!senderNickname.isBlank()) {
+                    messagingTemplate.convertAndSend("/topic/messages/" + senderNickname, savedMessage);
+                }
+            }
+
             webPushOutboxService.enqueueDirectMessageNotification(savedMessage.getId(), senderId, receiver.get().getId(), content);
             try {
                 badgeService.evaluateUserBadges(senderId);
