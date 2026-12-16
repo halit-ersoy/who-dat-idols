@@ -24,7 +24,7 @@ export function initLogin() {
                     return;
                 }
 
-                if (!userNickname && data.nickname) {
+                if (data.nickname && userNickname !== data.nickname) {
                     userNickname = data.nickname;
                     localStorage.setItem('wdiUserNickname', userNickname);
                 }

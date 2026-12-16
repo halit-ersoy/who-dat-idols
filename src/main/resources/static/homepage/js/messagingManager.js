@@ -1,16 +1,31 @@
 /* messagingManager.js */
 
 let audioContext = null;
+let stompClient = null;
+let socket = null;
+let reconnectTimeout = null;
+let connectedNickname = null;
+let syncTimer = null;
+let syncNickname = null;
+const loadedScripts = new Map();
+const recentHandledSignatures = new Map();
+const handledCommentIds = new Set();
 
 export function initMessagingManager() {
-    // 1. Audio Unlocking
+    if (window.__wdiMessagingManagerStarted) return;
+    window.__wdiMessagingManagerStarted = true;
+
+    ensureToastStyles();
+
     const unlockAudio = () => {
-        if (!audioContext) {
-            audioContext = new (window.AudioContext || window.webkitAudioContext)();
-        }
-        if (audioContext.state === 'suspended') {
-            audioContext.resume();
-        }
+        try {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioContext.state === 'suspended') {
+                audioContext.resume();
+            }
+        } catch (e) {}
         document.removeEventListener('click', unlockAudio);
         document.removeEventListener('keydown', unlockAudio);
         document.removeEventListener('touchstart', unlockAudio);
@@ -19,13 +34,170 @@ export function initMessagingManager() {
     document.addEventListener('keydown', unlockAudio);
     document.addEventListener('touchstart', unlockAudio);
 
-    // Initial sync
+    registerServiceWorker();
     updateMessageBadge(true);
 
-    // Connect to WebSocket for real-time notifications
-    connectWebSocket();
-    registerServiceWorker();
-    syncWebPushIfAllowed();
+    const initialNickname = localStorage.getItem('wdiUserNickname');
+    if (initialNickname) {
+        connectWebSocket(initialNickname);
+        startRealtimeNotificationSync(initialNickname);
+        syncWebPushIfAllowed();
+    }
+
+    resolveCanonicalNickname();
+}
+
+function ensureToastStyles() {
+    if (document.getElementById('wdi-live-toast-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'wdi-live-toast-styles';
+    style.textContent = `
+        .toast-container {
+            position: fixed;
+            top: 80px;
+            right: 20px;
+            z-index: 2147483645;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            pointer-events: none;
+        }
+        .toast-notification {
+            background: rgba(18, 18, 18, 0.96);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-left: 4px solid var(--primary-color, #00ffa3);
+            color: #ffffff;
+            padding: 12px 18px;
+            border-radius: 10px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 280px;
+            max-width: 390px;
+            pointer-events: auto;
+            cursor: pointer;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            transition: transform 0.25s ease, opacity 0.35s ease;
+        }
+        .toast-notification:hover {
+            transform: translateY(-2px);
+        }
+        .toast-notification.hide {
+            opacity: 0;
+            transform: translateX(24px);
+        }
+        .toast-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            background: rgba(0, 255, 163, 0.12);
+            color: var(--primary-color, #00ffa3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            font-size: 1rem;
+        }
+        .toast-content {
+            flex: 1;
+            min-width: 0;
+        }
+        .toast-title {
+            font-weight: 700;
+            font-size: 0.9rem;
+            margin-bottom: 3px;
+            color: #ffffff;
+        }
+        .toast-message {
+            font-size: 0.83rem;
+            color: #cccccc;
+            word-break: break-word;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+    `;
+    (document.head || document.documentElement).appendChild(style);
+}
+
+function loadScriptOnce(src, readyCheck) {
+    try {
+        if (typeof readyCheck === 'function' && readyCheck()) {
+            return Promise.resolve();
+        }
+    } catch (e) {}
+
+    if (loadedScripts.has(src)) {
+        return loadedScripts.get(src);
+    }
+
+    const p = new Promise((resolve, reject) => {
+        const existing = document.querySelector(`script[src="${src}"]`);
+        if (existing) {
+            if (typeof readyCheck === 'function' && readyCheck()) {
+                resolve();
+                return;
+            }
+            existing.addEventListener('load', () => resolve(), { once: true });
+            existing.addEventListener('error', () => reject(new Error('Script load failed: ' + src)), { once: true });
+            return;
+        }
+
+        const script = document.createElement('script');
+        script.src = src;
+        script.async = false;
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error('Script load failed: ' + src));
+        (document.head || document.documentElement).appendChild(script);
+    });
+
+    loadedScripts.set(src, p);
+    return p;
+}
+
+async function ensureSocketLibraries() {
+    await loadScriptOnce(
+        'https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.6.1/sockjs.min.js',
+        () => typeof window.SockJS === 'function'
+    );
+    await loadScriptOnce(
+        'https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js',
+        () => typeof window.Stomp !== 'undefined'
+    );
+}
+
+async function resolveCanonicalNickname() {
+    try {
+        const res = await fetch('/api/user/profile', { credentials: 'include' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data || data.isBanned || !data.nickname) return;
+
+        const canonical = String(data.nickname).trim();
+        if (!canonical) return;
+
+        const prev = localStorage.getItem('wdiUserNickname');
+        if (prev !== canonical) {
+            localStorage.setItem('wdiUserNickname', canonical);
+        }
+        if (!localStorage.getItem('wdiUserToken') && (data.cookie || data.Token || data.ID)) {
+            localStorage.setItem('wdiUserToken', data.cookie || data.Token || data.ID);
+        }
+
+        if (connectedNickname !== canonical) {
+            disconnectWebSocket();
+            connectWebSocket(canonical);
+        }
+        if (syncNickname !== canonical) {
+            startRealtimeNotificationSync(canonical);
+        }
+        syncWebPushIfAllowed();
+    } catch (e) {
+        console.debug('Canonical user check error:', e);
+    }
 }
 
 function registerServiceWorker() {
@@ -35,12 +207,20 @@ function registerServiceWorker() {
     }
 }
 
-function syncWebPushIfAllowed() {
-    if ('Notification' in window && Notification.permission === 'granted') {
-        const pref = localStorage.getItem('wdiNotificationsEnabled');
-        if (pref !== 'false' && window.WebPushManager && typeof window.WebPushManager.subscribe === 'function') {
-            window.WebPushManager.subscribe().catch(() => {});
+async function syncWebPushIfAllowed() {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const pref = localStorage.getItem('wdiNotificationsEnabled');
+    if (pref === 'false') return;
+
+    try {
+        if (!window.WebPushManager) {
+            await loadScriptOnce('/elements/webPushManager.js', () => !!window.WebPushManager);
         }
+        if (window.WebPushManager && typeof window.WebPushManager.subscribe === 'function') {
+            await window.WebPushManager.subscribe().catch(() => {});
+        }
+    } catch (e) {
+        console.debug('WebPush auto-sync error:', e);
     }
 }
 
@@ -67,31 +247,181 @@ function showBrowserNotification(title, options = {}) {
         ...options
     };
 
-    try {
-        const notif = new Notification(title, finalOptions);
-        notif.onclick = function (event) {
-            event.preventDefault();
-            try { window.focus(); } catch (err) {}
-            if (typeof options.onClick === 'function') {
-                options.onClick(event);
-            } else if (options.url) {
-                window.location.href = options.url;
-            }
-            notif.close();
-        };
-        return notif;
-    } catch (e) {
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.getRegistration()
-                .then((reg) => {
-                    if (reg && typeof reg.showNotification === 'function') {
-                        return reg.showNotification(title, finalOptions);
-                    }
-                })
-                .catch((swErr) => console.debug('SW showNotification error:', swErr));
+    const showNativeFallback = () => {
+        try {
+            const notif = new Notification(title, finalOptions);
+            notif.onclick = function (event) {
+                event.preventDefault();
+                try { window.focus(); } catch (err) {}
+                if (typeof options.onClick === 'function') {
+                    options.onClick(event);
+                } else if (options.url) {
+                    window.location.href = options.url;
+                }
+                notif.close();
+            };
+            return notif;
+        } catch (e) {
+            console.debug('showBrowserNotification native error:', e);
+            return null;
         }
-        console.debug('showBrowserNotification error:', e);
+    };
+
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistration()
+            .then((reg) => {
+                if (reg && typeof reg.showNotification === 'function') {
+                    return reg.showNotification(title, finalOptions);
+                }
+                return showNativeFallback();
+            })
+            .catch(() => {
+                showNativeFallback();
+            });
         return null;
+    }
+
+    return showNativeFallback();
+}
+
+function markReplySignatureHandled(title, body, commentId) {
+    const now = Date.now();
+    for (const [k, ts] of recentHandledSignatures.entries()) {
+        if (now - ts > 60000) recentHandledSignatures.delete(k);
+    }
+    const sig = `${String(title || '').trim()}|${String(body || '').trim()}`;
+    recentHandledSignatures.set(sig, now);
+    if (commentId) {
+        handledCommentIds.add(String(commentId));
+    }
+}
+
+function wasReplyRecentlyHandled(title, body, commentId) {
+    if (commentId && handledCommentIds.has(String(commentId))) {
+        return true;
+    }
+    const sig = `${String(title || '').trim()}|${String(body || '').trim()}`;
+    const ts = recentHandledSignatures.get(sig);
+    return !!(ts && (Date.now() - ts) < 60000);
+}
+
+function incrementBellBadge() {
+    const notifBadge = document.getElementById('notification-badge');
+    if (notifBadge) {
+        const current = parseInt(notifBadge.textContent || '0', 10) || 0;
+        notifBadge.textContent = current + 1;
+        notifBadge.style.display = 'flex';
+    }
+    if (typeof window.wdiRefreshNotifications === 'function') {
+        window.wdiRefreshNotifications();
+    }
+}
+
+function handleCommentReplyAlert(notifData) {
+    const title = notifData.title || 'Yorumunuza Yanıt Geldi';
+    const body = notifData.message || notifData.text || '';
+    const commentId = notifData.commentId || null;
+    if (wasReplyRecentlyHandled(title, body, commentId)) {
+        return;
+    }
+    markReplySignatureHandled(title, body, commentId);
+
+    const targetUrl = notifData.url
+        || (notifData.slug ? `/${notifData.slug}#comments` : (notifData.contentSlug ? `/${notifData.contentSlug}#comments` : '/'));
+
+    playNotificationSound();
+    showToast({
+        title,
+        content: body,
+        iconClass: 'fas fa-reply',
+        url: targetUrl
+    });
+
+    incrementBellBadge();
+
+    showBrowserNotification(title, {
+        body,
+        tag: commentId ? `comment-${commentId}` : (notifData.id ? `notif-${notifData.id}` : `reply_${Date.now()}`),
+        url: targetUrl
+    });
+}
+
+function startRealtimeNotificationSync(nickname) {
+    if (!nickname) return;
+    syncNickname = nickname;
+    if (syncTimer) {
+        clearInterval(syncTimer);
+    }
+
+    const storageKey = `wdi_live_seen_notifs_${nickname}`;
+    const getSeenIds = () => {
+        try {
+            return JSON.parse(sessionStorage.getItem(storageKey) || '[]');
+        } catch (e) {
+            return [];
+        }
+    };
+    const saveSeenIds = (ids) => {
+        try {
+            sessionStorage.setItem(storageKey, JSON.stringify(ids.slice(-100)));
+        } catch (e) {}
+    };
+
+    const poll = async () => {
+        if (document.visibilityState === 'hidden') return;
+        try {
+            const res = await fetch('/api/notifications?limit=10', { credentials: 'include' });
+            if (!res.ok) return;
+            const list = await res.json();
+            if (!Array.isArray(list) || list.length === 0) return;
+
+            const hasBaseline = sessionStorage.getItem(storageKey) !== null;
+            const seen = getSeenIds();
+            const seenSet = new Set(seen);
+            const nowMs = Date.now();
+            const freshReplies = [];
+
+            for (const item of list) {
+                if (!item || !item.id || seenSet.has(item.id)) continue;
+                seen.push(item.id);
+                seenSet.add(item.id);
+
+                if (item.type === 'CommentReply') {
+                    const createdMs = item.createdAt ? new Date(item.createdAt).getTime() : 0;
+                    const isVeryRecent = createdMs > 0 && (nowMs - createdMs) <= 30000;
+                    if (hasBaseline || isVeryRecent) {
+                        freshReplies.push(item);
+                    }
+                }
+            }
+
+            saveSeenIds(seen);
+
+            if (freshReplies.length > 0) {
+                freshReplies.reverse().forEach((n) => {
+                    handleCommentReplyAlert({
+                        id: n.id,
+                        title: n.title,
+                        message: n.message,
+                        slug: n.slug,
+                        url: n.slug ? `/${n.slug}#comments` : (n.contentId ? `/${n.contentId}#comments` : '/')
+                    });
+                });
+            }
+        } catch (e) {
+            console.debug('Notification sync error:', e);
+        }
+    };
+
+    poll();
+    syncTimer = setInterval(poll, 10000);
+    if (!window.__wdiNotifVisHooked) {
+        window.__wdiNotifVisHooked = true;
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                poll();
+            }
+        });
     }
 }
 
@@ -107,7 +437,6 @@ function addNotifiedMessage(fingerprint) {
     const notified = getNotifiedMessages();
     if (!notified.includes(fingerprint)) {
         notified.push(fingerprint);
-        // Keep only last 50 to avoid storage bloat
         if (notified.length > 50) notified.shift();
         sessionStorage.setItem('wdiNotifiedMessages', JSON.stringify(notified));
     }
@@ -117,7 +446,7 @@ export function updateMessageBadge(isInitialLoad = false) {
     const badge = document.getElementById('message-badge');
     if (!badge) return;
 
-    fetch('/api/messages/conversations')
+    fetch('/api/messages/conversations', { credentials: 'include' })
         .then(res => {
             if (!res.ok) throw new Error('Not logged in');
             return res.json();
@@ -131,35 +460,23 @@ export function updateMessageBadge(isInitialLoad = false) {
             let triggeredCount = 0;
 
             if (currentUnreadCount > 0) {
-                // Check each conversation for new activity
                 unreadConversations.forEach((conv, index) => {
-                    // Fingerprint includes content snippet to detect new messages within the same conversation
                     const fingerprint = `${conv.senderNickname}_${conv.timestamp}_${conv.content.substring(0, 10)}`;
                     const alreadyNotified = notifiedMessages.includes(fingerprint);
 
                     if (!alreadyNotified) {
-                        // Condition: 
-                        // 1. It's a new message during a session (polling)
-                        // 2. OR it's a page refresh and we want to show the LATEST unread message (even if seen before in a previous view? 
-                        // User said: "yeniledigimde de eger mesaj varsa gosterilsin" -> imply always show one if unread on load.
-
                         if (isInitialLoad) {
-                            // On refresh, only trigger for the very latest one (index 0 usually if sorted by time)
                             if (index === 0) {
                                 triggerNotification(conv);
                                 triggeredCount++;
                             }
-                            // Mark ALL existing unread as "seen" so they don't trigger again on next poll
                             addNotifiedMessage(fingerprint);
                         } else {
-                            // During polling, trigger for every new message fingerprint
                             triggerNotification(conv);
                             addNotifiedMessage(fingerprint);
                             triggeredCount++;
                         }
                     } else if (isInitialLoad && index === 0 && triggeredCount === 0) {
-                        // User specifically asked to show if message exists on refresh
-                        // If it was already notified but it's the latest one on a fresh page load, we can show it again
                         triggerNotification(conv);
                         triggeredCount++;
                     }
@@ -171,7 +488,6 @@ export function updateMessageBadge(isInitialLoad = false) {
                 badge.style.display = 'none';
             }
 
-            // Sync unread count to session for general tracking
             sessionStorage.setItem('lastUnreadCount', currentUnreadCount.toString());
         })
         .catch(() => {
@@ -180,16 +496,11 @@ export function updateMessageBadge(isInitialLoad = false) {
 }
 
 function triggerNotification(conv) {
-    // 1. Play Sound
     playNotificationSound();
 
-    // 2. Show Toast
     const isMessagesPage = window.location.pathname.includes('/messages');
     const activeChat = document.body.dataset.activeChat;
 
-    // Show toast if:
-    // - We are NOT on the messages page
-    // - OR we ARE on the messages page but this message is from someone ELSE (not the active chat)
     if (!isMessagesPage || (activeChat && activeChat !== conv.senderNickname)) {
         showToast(conv);
     }
@@ -219,14 +530,15 @@ function playNotificationSound() {
         };
 
         const now = audioContext.currentTime;
-        playTone(660, now, 0.15);      // E5
-        playTone(880, now + 0.1, 0.2); // A5
+        playTone(660, now, 0.15);
+        playTone(880, now + 0.1, 0.2);
     } catch (e) {
-        console.debug("Audio play failed:", e);
+        console.debug('Audio play failed:', e);
     }
 }
 
 function showToast(conv) {
+    ensureToastStyles();
     let container = document.querySelector('.toast-container');
     if (!container) {
         container = document.createElement('div');
@@ -267,96 +579,82 @@ function showToast(conv) {
 
     container.appendChild(toast);
 
-    // Auto remove after 4 seconds
     setTimeout(() => {
         toast.classList.add('hide');
         setTimeout(() => toast.remove(), 400);
-    }, 4000);
+    }, 4500);
 }
 
-let stompClient = null;
-let socket = null;
-let reconnectTimeout = null;
+function disconnectWebSocket() {
+    clearTimeout(reconnectTimeout);
+    try {
+        if (stompClient && stompClient.connected) {
+            stompClient.disconnect(() => {});
+        }
+    } catch (e) {}
+    stompClient = null;
+    socket = null;
+    connectedNickname = null;
+}
 
-function connectWebSocket() {
-    const nickname = localStorage.getItem('wdiUserNickname');
+async function connectWebSocket(explicitNickname) {
+    const nickname = explicitNickname || localStorage.getItem('wdiUserNickname');
     if (!nickname) return;
 
-    if (stompClient && stompClient.connected) return;
+    if (stompClient && stompClient.connected && connectedNickname === nickname) return;
 
-    socket = new SockJS('/ws');
-    stompClient = Stomp.over(socket);
-    stompClient.debug = null; // Suppress STOMP console logs
+    try {
+        await ensureSocketLibraries();
+        if (typeof window.SockJS !== 'function' || typeof window.Stomp === 'undefined') {
+            throw new Error('WebSocket libraries unavailable');
+        }
 
-    stompClient.connect({}, function (frame) {
-        stompClient.subscribe('/topic/messages/' + nickname, function (messageOutput) {
-            try {
-                const data = JSON.parse(messageOutput.body);
-                
-                // Skip read receipt events for main notifications
-                if (data.type === 'READ_EVENT') {
-                    return;
-                }
+        connectedNickname = nickname;
+        socket = new window.SockJS('/ws');
+        stompClient = window.Stomp.over(socket);
+        stompClient.debug = null;
 
-                // Play sound notification
-                playNotificationSound();
+        stompClient.connect({}, function () {
+            stompClient.subscribe('/topic/messages/' + nickname, function (messageOutput) {
+                try {
+                    const data = JSON.parse(messageOutput.body);
+                    if (data.type === 'READ_EVENT') return;
 
-                // Show desktop-like toast
-                showToast(data);
-
-                if (data.senderNickname) {
-                    showBrowserNotification(data.senderNickname, {
-                        body: data.content || '',
-                        tag: `msg_${data.senderNickname}`,
-                        url: `/messages?user=${encodeURIComponent(data.senderNickname)}`
-                    });
-                }
-
-                // Instantly sync the badge with database
-                updateMessageBadge(false);
-            } catch (e) {
-                console.error("Error processing incoming WebSocket message:", e);
-            }
-        });
-
-        stompClient.subscribe('/topic/notifications/' + nickname, function (notifOutput) {
-            try {
-                const notifData = JSON.parse(notifOutput.body);
-                if (notifData.type === 'COMMENT_REPLY') {
                     playNotificationSound();
-                    const targetUrl = notifData.url || (notifData.contentSlug ? `/${notifData.contentSlug}#comments` : '/');
-                    showToast({
-                        title: notifData.title || 'Yorumunuza Yanıt Geldi',
-                        content: notifData.message || notifData.text || '',
-                        iconClass: 'fas fa-reply',
-                        url: targetUrl
-                    });
+                    showToast(data);
 
-                    const notifBadge = document.getElementById('notification-badge');
-                    if (notifBadge) {
-                        const current = parseInt(notifBadge.textContent || '0', 10) || 0;
-                        notifBadge.textContent = current + 1;
-                        notifBadge.style.display = 'flex';
+                    if (data.senderNickname) {
+                        showBrowserNotification(data.senderNickname, {
+                            body: data.content || '',
+                            tag: `msg_${data.senderNickname}`,
+                            url: `/messages?user=${encodeURIComponent(data.senderNickname)}`
+                        });
                     }
 
-                    if (typeof window.wdiRefreshNotifications === 'function') {
-                        window.wdiRefreshNotifications();
-                    }
-
-                    showBrowserNotification(notifData.title || 'Yorumunuza Yanıt Geldi', {
-                        body: notifData.message || notifData.text || '',
-                        tag: notifData.commentId ? `comment-${notifData.commentId}` : `reply_${Date.now()}`,
-                        url: targetUrl
-                    });
+                    updateMessageBadge(false);
+                } catch (e) {
+                    console.error('Error processing incoming WebSocket message:', e);
                 }
-            } catch (e) {
-                console.error("Error processing incoming WebSocket notification:", e);
-            }
-        });
-    }, function (error) {
-        // Automatically reconnect after 5 seconds
-        clearTimeout(reconnectTimeout);
-        reconnectTimeout = setTimeout(connectWebSocket, 5000);
-    });
-}
+            });
 
+            stompClient.subscribe('/topic/notifications/' + nickname, function (notifOutput) {
+                try {
+                    const notifData = JSON.parse(notifOutput.body);
+                    if (notifData.type === 'COMMENT_REPLY') {
+                        handleCommentReplyAlert(notifData);
+                    }
+                } catch (e) {
+                    console.error('Error processing incoming WebSocket notification:', e);
+                }
+            });
+        }, function () {
+            connectedNickname = null;
+            clearTimeout(reconnectTimeout);
+            reconnectTimeout = setTimeout(() => connectWebSocket(), 5000);
+        });
+    } catch (err) {
+        connectedNickname = null;
+        clearTimeout(reconnectTimeout);
+        reconnectTimeout = setTimeout(() => connectWebSocket(), 5000);
+    }
+}
