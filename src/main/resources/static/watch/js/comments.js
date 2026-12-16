@@ -225,17 +225,26 @@ export function initCommentsSection(videoId) {
         }
 
         const profileUrl = c.nickname ? `/profile/${encodeURIComponent(c.nickname)}` : '#';
+        const isSafeHex = (val) => typeof val === 'string' && /^#[0-9a-fA-F]{6}$/.test(val.trim());
+        const nickColor = isSafeHex(c.nickColor) ? c.nickColor.trim() : null;
+        const nickGlow = isSafeHex(c.nickGlow) ? c.nickGlow.trim() : null;
+        const nickInlineStyle = [
+            nickColor ? `color: ${nickColor}; font-weight: 700;` : 'color: inherit;',
+            nickGlow ? `text-shadow: 0 0 8px ${nickGlow}aa, 0 0 18px ${nickGlow}66;` : ''
+        ].filter(Boolean).join(' ') + ' text-decoration: none;';
+
         const showcaseBadgesHtml = Array.isArray(c.badges) && c.badges.length > 0
             ? c.badges.slice(0, 2).map(b => `
-                <a href="${profileUrl}" class="comment-showcase-badge" style="--badge-color: ${escapeHtml(b.colorHex || '#1ed760')}" title="${escapeHtml(b.name || 'Rozet')}">
+                <a href="${profileUrl}" class="comment-showcase-badge" data-tier="${Number(b.tier || 1)}" style="--badge-color: ${escapeHtml(b.colorHex || '#1ed760')}" title="${escapeHtml(b.name || 'Rozet')}">
                     <i class="fas ${escapeHtml(b.icon || 'fa-trophy')}"></i>
+                    ${b.tiered && b.tier ? `<span class="comment-badge-tier">${Number(b.tier)}</span>` : ''}
                 </a>
             `).join('')
             : '';
         card.innerHTML = `
           <div class="comment-header">
             <a href="${profileUrl}" style="text-decoration: none; color: inherit;" title="Profili görüntüle">${profileImg}</a>
-            <div class="comment-user"><a href="${profileUrl}" class="user-nickname" style="color: inherit; text-decoration: none;" title="Profili görüntüle">${safeNickname}${verifiedBadge}</a>${showcaseBadgesHtml} ${badgeHtml}</div>
+            <div class="comment-user"><a href="${profileUrl}" class="user-nickname" style="${nickInlineStyle}" title="Profili görüntüle">${safeNickname}${verifiedBadge}</a>${showcaseBadgesHtml} ${badgeHtml}</div>
             <div class="comment-date">${dateStr}</div>
           </div>
           ${contentHtml}

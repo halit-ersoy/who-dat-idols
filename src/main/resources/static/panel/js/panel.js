@@ -10721,8 +10721,10 @@ document.addEventListener('DOMContentLoaded', function () {
         const frameName = u.avatarFrame && u.avatarFrame.name ? u.avatarFrame.name : 'Yok';
         const titleName = u.profileTitle && u.profileTitle.name ? u.profileTitle.name : 'Yok';
         const unlockedCount = data.unlockedCount ?? 0;
-        const totalCount = data.totalCount ?? 37;
+        const totalCount = data.totalCount ?? 43;
         const pct = data.completionPercent ?? 0;
+        const userLevel = data.level ?? 1;
+        const userXp = data.xp ?? 0;
 
         if (subEl) {
             subEl.textContent = `@${u.nickname} kullanıcısının ${platformLabel} rozetlerini verin, geri alın veya yeniden hesaplayın.`;
@@ -10739,7 +10741,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         <span class="ubm-pill">${esc(platformLabel)}</span>
                     </div>
                     <div class="ubm-hero-sub">
-                        Çerçeve: <strong style="color:#fff;">${esc(frameName)}</strong> • Unvan: <strong style="color:#fff;">${esc(titleName)}</strong>
+                        Sv.${userLevel} (${userXp} XP) • Çerçeve: <strong style="color:#fff;">${esc(frameName)}</strong> • Unvan: <strong style="color:#fff;">${esc(titleName)}</strong>
                     </div>
                     <div class="ubm-hero-progress-wrap">
                         <div class="ubm-hero-progress-meta">
@@ -10815,14 +10817,22 @@ document.addEventListener('DOMContentLoaded', function () {
         gridEl.innerHTML = filtered.map(b => {
             const accent = b.colorHex || '#1ed760';
             const cardCls = b.unlocked ? 'unlocked' : (b.revokedByAdmin ? 'revoked' : '');
+            const tier = b.currentTier ?? (b.unlocked ? 1 : 0);
+            const maxTier = b.maxTier ?? 1;
+            const tierBadge = b.tiered
+                ? `<span class="ubm-pill" style="border:1px solid ${esc(accent)}55;color:${esc(accent)};">Sv.${tier}/${maxTier}</span>`
+                : '';
             const statusPill = b.unlocked
                 ? `<span class="ubm-pill unlocked"><i class="fas fa-check"></i> Kazanıldı${b.showcased ? ' • Vitrinde' : ''}</span>`
                 : (b.revokedByAdmin
                     ? `<span class="ubm-pill revoked"><i class="fas fa-ban"></i> Kaldırıldı</span>`
                     : `<span class="ubm-pill"><i class="fas fa-lock"></i> Kilitli</span>`);
 
+            const upgradeBtn = b.unlocked && b.tiered && tier < maxTier
+                ? `<button type="button" class="ubm-action-btn grant" data-action="grant" data-code="${esc(b.code)}"><i class="fas fa-arrow-up"></i> Sv.${tier + 1}</button>`
+                : '';
             const actionBtn = b.unlocked
-                ? `<button type="button" class="ubm-action-btn revoke" data-action="revoke" data-code="${esc(b.code)}"><i class="fas fa-trash-alt"></i> Geri Al</button>`
+                ? `${upgradeBtn}<button type="button" class="ubm-action-btn revoke" data-action="revoke" data-code="${esc(b.code)}"><i class="fas fa-trash-alt"></i> Geri Al</button>`
                 : `<button type="button" class="ubm-action-btn grant" data-action="grant" data-code="${esc(b.code)}"><i class="fas fa-plus"></i> Rozet Ver</button>`;
 
             return `
@@ -10839,6 +10849,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         </div>
                         <div class="ubm-pills">
                             ${statusPill}
+                            ${tierBadge}
                             <span class="ubm-pill">${esc(translateCategory(b.category))}</span>
                             <span class="ubm-pill">${esc(translateRarity(b.rarity))}</span>
                         </div>

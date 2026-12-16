@@ -363,7 +363,7 @@ public class PersonRepository {
     public Optional<Person> findById(UUID id) {
         if (id == null) return Optional.empty();
         ensureSchema();
-        String sql = "SELECT ID, nickname, name, surname, email, password, isBanned, banReason, role, allowMessages, isVerified, bio, createdAt, showWatchHistory, showLists, showComments, showRequests, isProfilePublic, avatarFrame, profileTitle FROM [WhoDatIdols].[dbo].[Person] WHERE ID = ?";
+        String sql = "SELECT ID, nickname, name, surname, email, password, isBanned, banReason, role, allowMessages, isVerified, bio, createdAt, showWatchHistory, showLists, showComments, showRequests, isProfilePublic, avatarFrame, profileTitle, frameColor, bannerTheme, bannerColor1, bannerColor2, nickColor, nickGlow FROM [WhoDatIdols].[dbo].[Person] WHERE ID = ?";
         return jdbcTemplate.query(sql, (rs) -> {
             if (rs.next()) {
                 return Optional.of(mapFullPerson(rs));
@@ -375,7 +375,7 @@ public class PersonRepository {
     public Optional<Person> findByNickname(String nickname) {
         if (nickname == null || nickname.isBlank()) return Optional.empty();
         ensureSchema();
-        String sql = "SELECT ID, nickname, name, surname, email, password, isBanned, banReason, role, allowMessages, isVerified, bio, createdAt, showWatchHistory, showLists, showComments, showRequests, isProfilePublic, avatarFrame, profileTitle FROM [WhoDatIdols].[dbo].[Person] WHERE nickname = ?";
+        String sql = "SELECT ID, nickname, name, surname, email, password, isBanned, banReason, role, allowMessages, isVerified, bio, createdAt, showWatchHistory, showLists, showComments, showRequests, isProfilePublic, avatarFrame, profileTitle, frameColor, bannerTheme, bannerColor1, bannerColor2, nickColor, nickGlow FROM [WhoDatIdols].[dbo].[Person] WHERE nickname = ?";
         return jdbcTemplate.query(sql, (rs) -> {
             if (rs.next()) {
                 return Optional.of(mapFullPerson(rs));
@@ -386,7 +386,7 @@ public class PersonRepository {
 
     public Optional<Person> findByNicknameOrEmail(String usernameOrEmail) {
         ensureSchema();
-        String sql = "SELECT ID, nickname, name, surname, email, password, isBanned, banReason, role, allowMessages, isVerified, bio, createdAt, showWatchHistory, showLists, showComments, showRequests, isProfilePublic, avatarFrame, profileTitle FROM [WhoDatIdols].[dbo].[Person] WHERE nickname = ? OR email = ?";
+        String sql = "SELECT ID, nickname, name, surname, email, password, isBanned, banReason, role, allowMessages, isVerified, bio, createdAt, showWatchHistory, showLists, showComments, showRequests, isProfilePublic, avatarFrame, profileTitle, frameColor, bannerTheme, bannerColor1, bannerColor2, nickColor, nickGlow FROM [WhoDatIdols].[dbo].[Person] WHERE nickname = ? OR email = ?";
         return jdbcTemplate.query(sql, (rs) -> {
             if (rs.next()) {
                 return Optional.of(mapFullPerson(rs));
@@ -398,7 +398,7 @@ public class PersonRepository {
     public Optional<Person> findPrimaryStaffAccount() {
         ensureSchema();
         String sql = """
-                SELECT TOP 1 ID, nickname, name, surname, email, password, isBanned, banReason, role, allowMessages, isVerified, bio, createdAt, showWatchHistory, showLists, showComments, showRequests, isProfilePublic, avatarFrame, profileTitle
+                SELECT TOP 1 ID, nickname, name, surname, email, password, isBanned, banReason, role, allowMessages, isVerified, bio, createdAt, showWatchHistory, showLists, showComments, showRequests, isProfilePublic, avatarFrame, profileTitle, frameColor, bannerTheme, bannerColor1, bannerColor2, nickColor, nickGlow
                 FROM [WhoDatIdols].[dbo].[Person]
                 WHERE isBanned = 0 AND role IN ('KURUCU', 'SUPER_ADMIN', 'ADMIN', 'GELISTIRICI')
                 ORDER BY CASE role
@@ -446,6 +446,12 @@ public class PersonRepository {
         p.setProfilePublic(pubObj == null || rs.getBoolean("isProfilePublic"));
         p.setAvatarFrame(rs.getString("avatarFrame"));
         p.setProfileTitle(rs.getString("profileTitle"));
+        p.setFrameColor(rs.getString("frameColor"));
+        p.setBannerTheme(rs.getString("bannerTheme"));
+        p.setBannerColor1(rs.getString("bannerColor1"));
+        p.setBannerColor2(rs.getString("bannerColor2"));
+        p.setNickColor(rs.getString("nickColor"));
+        p.setNickGlow(rs.getString("nickGlow"));
         return p;
     }
 
@@ -526,7 +532,7 @@ public class PersonRepository {
         ensureSchema();
         UUID cookieUuid = UUID.fromString(cookie);
         String sql = """
-            SELECT TOP 1 P.ID, P.nickname, P.name, P.surname, P.email, P.isBanned, P.banReason, P.role, P.allowMessages, P.isVerified, P.bio, P.createdAt, P.showWatchHistory, P.showLists, P.showComments, P.showRequests, P.isProfilePublic, P.avatarFrame, P.profileTitle 
+            SELECT TOP 1 P.ID, P.nickname, P.name, P.surname, P.email, P.isBanned, P.banReason, P.role, P.allowMessages, P.isVerified, P.bio, P.createdAt, P.showWatchHistory, P.showLists, P.showComments, P.showRequests, P.isProfilePublic, P.avatarFrame, P.profileTitle, P.frameColor, P.bannerTheme, P.bannerColor1, P.bannerColor2, P.nickColor, P.nickGlow 
             FROM [WhoDatIdols].[dbo].[Person] P 
             WHERE P.cookie = ? OR EXISTS (\n                SELECT 1 FROM [WhoDatIdols].[dbo].[UserSession] US \n                WHERE US.UserId = P.ID AND US.Token = ?\n            )
         """;
@@ -744,6 +750,18 @@ public class PersonRepository {
                     "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'avatarFrame') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD avatarFrame NVARCHAR(64) NULL");
             executeSqlWithRetry(
                     "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'profileTitle') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD profileTitle NVARCHAR(64) NULL");
+            executeSqlWithRetry(
+                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'frameColor') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD frameColor NVARCHAR(16) NULL");
+            executeSqlWithRetry(
+                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'bannerTheme') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD bannerTheme NVARCHAR(64) NULL");
+            executeSqlWithRetry(
+                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'bannerColor1') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD bannerColor1 NVARCHAR(16) NULL");
+            executeSqlWithRetry(
+                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'bannerColor2') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD bannerColor2 NVARCHAR(16) NULL");
+            executeSqlWithRetry(
+                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'nickColor') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD nickColor NVARCHAR(16) NULL");
+            executeSqlWithRetry(
+                    "IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('[WhoDatIdols].[dbo].[Person]') AND name = 'nickGlow') ALTER TABLE [WhoDatIdols].[dbo].[Person] ADD nickGlow NVARCHAR(16) NULL");
 
             // UserSession table
             executeSqlWithRetry("""
@@ -1013,6 +1031,20 @@ public class PersonRepository {
         ensureSchema();
         String sql = "UPDATE [WhoDatIdols].[dbo].[Person] SET avatarFrame = ?, profileTitle = ? WHERE ID = ?";
         jdbcTemplate.update(sql, avatarFrame, profileTitle, userId.toString());
+    }
+
+    public void updateCosmetics(UUID userId,
+                                String avatarFrame,
+                                String profileTitle,
+                                String frameColor,
+                                String bannerTheme,
+                                String bannerColor1,
+                                String bannerColor2,
+                                String nickColor,
+                                String nickGlow) {
+        ensureSchema();
+        String sql = "UPDATE [WhoDatIdols].[dbo].[Person] SET avatarFrame = ?, profileTitle = ?, frameColor = ?, bannerTheme = ?, bannerColor1 = ?, bannerColor2 = ?, nickColor = ?, nickGlow = ? WHERE ID = ?";
+        jdbcTemplate.update(sql, avatarFrame, profileTitle, frameColor, bannerTheme, bannerColor1, bannerColor2, nickColor, nickGlow, userId.toString());
     }
 
     public List<Person> searchUsersForMessaging(String query, String excludeNickname) {

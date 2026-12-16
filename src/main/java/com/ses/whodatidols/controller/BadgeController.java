@@ -355,9 +355,17 @@ public class BadgeController {
         }
         try {
             UUID userId = targetOpt.get().getId();
-            boolean newlyGranted = isBl
-                    ? badgeService.adminGrantBadge(userId, badgeCode, "bldizi")
-                    : badgeService.adminGrantBadge(userId, badgeCode);
+            Integer requestedTier = null;
+            if (body != null && body.get("tier") != null && !body.get("tier").isBlank()) {
+                try {
+                    requestedTier = Integer.parseInt(body.get("tier").trim());
+                } catch (NumberFormatException ignored) {}
+            }
+            boolean newlyGranted = requestedTier != null
+                    ? badgeService.adminGrantBadge(userId, badgeCode, requestedTier, isBl ? "bldizi" : "whodatidols")
+                    : (isBl
+                        ? badgeService.adminGrantBadge(userId, badgeCode, "bldizi")
+                        : badgeService.adminGrantBadge(userId, badgeCode));
             Map<String, Object> updated = isBl
                     ? badgeService.getAdminUserBadges(userId, "bldizi")
                     : badgeService.getAdminUserBadges(userId);

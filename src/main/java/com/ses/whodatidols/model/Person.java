@@ -25,6 +25,12 @@ public class Person {
     private boolean isProfilePublic = true;
     private String avatarFrame;
     private String profileTitle;
+    private String frameColor;
+    private String bannerTheme;
+    private String bannerColor1;
+    private String bannerColor2;
+    private String nickColor;
+    private String nickGlow;
 
     // Default constructor
     public Person() {
@@ -200,5 +206,53 @@ public class Person {
 
     public void setProfileTitle(String profileTitle) {
         this.profileTitle = profileTitle;
+    }
+
+    public String getFrameColor() {
+        return frameColor;
+    }
+
+    public void setFrameColor(String frameColor) {
+        this.frameColor = frameColor;
+    }
+
+    public String getBannerTheme() {
+        return bannerTheme;
+    }
+
+    public void setBannerTheme(String bannerTheme) {
+        this.bannerTheme = bannerTheme;
+    }
+
+    public String getBannerColor1() {
+        return bannerColor1;
+    }
+
+    public void setBannerColor1(String bannerColor1) {
+        this.bannerColor1 = bannerColor1;
+    }
+
+    public String getBannerColor2() {
+        return bannerColor2;
+    }
+
+    public void setBannerColor2(String bannerColor2) {
+        this.bannerColor2 = bannerColor2;
+    }
+
+    public String getNickColor() {
+        return nickColor;
+    }
+
+    public void setNickColor(String nickColor) {
+        this.nickColor = nickColor;
+    }
+
+    public String getNickGlow() {
+        return nickGlow;
+    }
+
+    public void setNickGlow(String nickGlow) {
+        this.nickGlow = nickGlow;
     }
 }
