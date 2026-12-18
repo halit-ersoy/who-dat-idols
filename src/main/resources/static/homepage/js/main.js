@@ -1,6 +1,7 @@
 import { initHeaderScroll } from './headerScroll.js?v=2';
 import { initHeroCarousel } from './heroCarousel.js?v=5';
 import { initHeroSnow } from './heroSnow.js?v=1';
+import { initHeroHockey } from './heroHockey.js?v=4';
 import { initContentCarousels } from './contentCarousel.js?v=2';
 import { initNewSoapOperasSection } from './newSoapOperasSection.js?v=4';
 import { initNewProgramsSection } from './newProgramsSection.js?v=4';
@@ -42,6 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initHeaderInteractions();
     const heroPromise = Promise.resolve(initHeroCarousel());
     initHeroSnow();
+    initHeroHockey();
     const maxLoadingTimer = setTimeout(hideLoadingScreen, 1500);
     heroPromise.finally(() => {
         clearTimeout(maxLoadingTimer);
