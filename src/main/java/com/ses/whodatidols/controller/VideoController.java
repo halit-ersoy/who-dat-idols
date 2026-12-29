@@ -303,6 +303,16 @@ public class VideoController {
                     if (linkedSeries.getCategory() != null && !linkedSeries.getCategory().isBlank()) {
                         genres = List.of(linkedSeries.getCategory().split(","));
                     }
+                    if (linkedSeries.getId() != null) {
+                        response.put("seriesId", linkedSeries.getId().toString());
+                    }
+                    if (linkedSeries.getSlug() != null && !linkedSeries.getSlug().isBlank()) {
+                        response.put("seriesSlug", linkedSeries.getSlug());
+                    }
+                    if (linkedSeries.getName() != null) {
+                        response.put("seriesName", linkedSeries.getName());
+                    }
+                    response.put("seriesType", linkedSeries.getSeriesType() != null ? linkedSeries.getSeriesType() : "Dizi");
                     if (cast == null || cast.isEmpty()) {
                         cast = actorRepository.getCastForSeries(linkedSeries.getId());
                         if (cast.isEmpty()) {
@@ -457,6 +467,12 @@ public class VideoController {
                 response.put("language", language != null ? language : "");
                 response.put("duration", duration != null ? duration : "");
                 response.put("slug", slug != null ? slug : upcomingIdStr);
+                if (!isMovie && !response.containsKey("seriesId")) {
+                    response.put("seriesId", upcomingIdStr);
+                    response.put("seriesSlug", (slug != null && !slug.isBlank()) ? slug : upcomingIdStr);
+                    response.put("seriesName", title);
+                    response.put("seriesType", "Dizi");
+                }
                 if (cast != null && !cast.isEmpty()) {
                     for (CastMemberDto member : cast) {
                         if (member.getActorId() == null && member.getName() != null && !member.getName().isBlank()) {

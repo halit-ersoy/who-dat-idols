@@ -1,6 +1,9 @@
 package com.ses.whodatidols.controller;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ses.whodatidols.model.CastMemberDto;
+import com.ses.whodatidols.model.Episode;
 import com.ses.whodatidols.model.Series;
 import com.ses.whodatidols.repository.ActorRepository;
 import com.ses.whodatidols.repository.SeriesRepository;
@@ -11,6 +14,7 @@ import com.ses.whodatidols.viewmodel.PageResponse;
 import com.ses.whodatidols.viewmodel.VideoViewModel;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -23,13 +27,17 @@ public class SeriesController {
     private final SeriesService seriesService;
     private final ActorRepository actorRepository;
     private final CastSyncService castSyncService;
+    private final JdbcTemplate jdbcTemplate;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public SeriesController(SeriesRepository seriesRepository, SeriesService seriesService,
-                            ActorRepository actorRepository, CastSyncService castSyncService) {
+                            ActorRepository actorRepository, CastSyncService castSyncService,
+                            JdbcTemplate jdbcTemplate) {
         this.seriesRepository = seriesRepository;
         this.seriesService = seriesService;
         this.actorRepository = actorRepository;
         this.castSyncService = castSyncService;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Cacheable(value = "recentSeries", key = "#type + '-' + #page + '-' + #size")
@@ -190,6 +198,77 @@ public class SeriesController {
 
         if (series == null) {
             series = seriesRepository.findSeriesBySlug(identifier);
+        }
+
+        if (series == null) {
+            try {
+                List<Map<String, Object>> upcomings = jdbcTemplate.queryForList(
+                        "SELECT TOP 1 * FROM Upcoming WHERE ID = TRY_CAST(? AS UNIQUEIDENTIFIER) OR Slug = ? OR Name = ? OR LOWER(REPLACE(REPLACE(Name, ' ', '-'), '''', '')) = ?",
+                        identifier, identifier, identifier, identifier.toLowerCase());
+                if (!upcomings.isEmpty()) {
+                    Map<String, Object> u = upcomings.get(0);
+                    if (Boolean.TRUE.equals(u.get("isBl"))) {
+                        return ResponseEntity.notFound().build();
+                    }
+                    Object refIdObj = u.get("ReferenceId");
+                    if (refIdObj != null) {
+                        try {
+                            UUID refId = UUID.fromString(refIdObj.toString());
+                            series = seriesRepository.findSeriesById(refId);
+                            if (series == null) {
+                                Episode ep = seriesRepository.findEpisodeById(refId);
+                                if (ep != null) {
+                                    series = seriesRepository.findSeriesByEpisodeId(ep.getId());
+                                }
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                    String uTitle = u.get("Name") != null ? u.get("Name").toString() : (u.get("name") != null ? u.get("name").toString() : "");
+                    if (series == null && !uTitle.isBlank()) {
+                        series = seriesRepository.findSeriesByName(uTitle);
+                    }
+                    if (series == null) {
+                        String upcomingIdStr = u.get("ID") != null ? u.get("ID").toString() : "";
+                        String uSummary = u.get("Summary") != null ? u.get("Summary").toString() : null;
+                        if (uSummary == null || uSummary.isBlank()) {
+                            uSummary = "Bu yapım çok yakında Who Dat Idols platformunda yayınlanacaktır. Yayın tarihini ve geri sayımı takip edebilirsiniz.";
+                        }
+                        String uGenre = u.get("Genre") != null ? u.get("Genre").toString() : null;
+                        String uCats = u.get("Categories") != null ? u.get("Categories").toString() : null;
+                        List<CastMemberDto> uCast = Collections.emptyList();
+                        if (u.get("CastData") != null) {
+                            try {
+                                String cdStr = u.get("CastData").toString();
+                                if (!cdStr.isBlank()) {
+                                    uCast = objectMapper.readValue(cdStr, new TypeReference<List<CastMemberDto>>() {});
+                                }
+                            } catch (Exception ignored) {}
+                        }
+                        String uSlug = u.get("Slug") != null && !u.get("Slug").toString().isBlank() ? u.get("Slug").toString() : upcomingIdStr;
+                        Object dtObj = u.get("Datetime") != null ? u.get("Datetime") : u.get("datetime");
+
+                        Map<String, Object> response = new HashMap<>();
+                        response.put("id", upcomingIdStr);
+                        response.put("name", uTitle);
+                        response.put("title", uTitle);
+                        response.put("summary", uSummary);
+                        response.put("category", (uCats != null && !uCats.isBlank()) ? uCats : (uGenre != null ? uGenre : "Dizi"));
+                        response.put("language", u.get("Language"));
+                        response.put("country", u.get("Country"));
+                        response.put("seriesType", (uGenre != null && !uGenre.isBlank() && !uGenre.equalsIgnoreCase("Normal")) ? uGenre : "Dizi");
+                        response.put("finalStatus", 0);
+                        response.put("slug", uSlug);
+                        response.put("uploadDate", dtObj);
+                        response.put("totalEpisodes", 0);
+                        response.put("posterUrl", "/media/image/" + upcomingIdStr);
+                        response.put("backdropUrl", "/media/image/" + upcomingIdStr);
+                        response.put("episodes", Collections.emptyList());
+                        response.put("cast", uCast != null ? uCast : Collections.emptyList());
+                        response.put("isUpcoming", true);
+                        return ResponseEntity.ok(response);
+                    }
+                }
+            } catch (Exception ignored) {}
         }
 
         if (series == null || series.isHidden()) {
