@@ -38,6 +38,26 @@
         }
     }
 
+    function formatApiError(data, status) {
+        if (!data) return `HTTP ${status}`;
+        const d = data.detail !== undefined ? data.detail : data.message;
+        if (typeof d === 'string' && d.trim()) return d;
+        if (Array.isArray(d) && d.length) {
+            return d.map(item => {
+                if (typeof item === 'string') return item;
+                if (item && typeof item === 'object') {
+                    const field = Array.isArray(item.loc) ? item.loc[item.loc.length - 1] : '';
+                    return field ? `${field}: ${item.msg || JSON.stringify(item)}` : (item.msg || JSON.stringify(item));
+                }
+                return String(item);
+            }).join(' | ');
+        }
+        if (d && typeof d === 'object') {
+            return d.message || d.msg || JSON.stringify(d);
+        }
+        return `HTTP ${status}`;
+    }
+
     async function apiFetch(path, options) {
         const opts = Object.assign({ credentials: 'same-origin', headers: {} }, options || {});
         if (opts.body && !opts.headers['Content-Type']) {
@@ -51,8 +71,7 @@
             data = {};
         }
         if (!res.ok) {
-            const msg = data.detail || data.message || `HTTP ${res.status}`;
-            throw new Error(msg);
+            throw new Error(formatApiError(data, res.status));
         }
         return data;
     }
@@ -111,7 +130,7 @@
         box.innerHTML = `<span style="color:rgba(255,255,255,0.7);"><i class="fas fa-spinner fa-spin"></i> QR kodu alınıyor...</span>`;
         try {
             const qr = await apiFetch('/qr');
-            if (qr.ok && qr.image_base64) {
+            if ((qr.ok || qr.available) && qr.image_base64) {
                 box.innerHTML = `
                     <img src="${esc(qr.image_base64)}" alt="WhatsApp QR Kodu">
                     <span style="color:#fde68a;font-size:0.85rem;">Telefonunuzdan WhatsApp → Bağlı Cihazlar ile okutun.</span>
@@ -179,15 +198,20 @@
     async function saveSettings(e) {
         e.preventDefault();
         clearBanner();
+        const intOrUndef = (id) => {
+            const raw = document.getElementById(id)?.value;
+            const n = parseInt(raw, 10);
+            return Number.isFinite(n) ? n : undefined;
+        };
         const payload = {
             default_recipient: document.getElementById('waSetDefaultRecipient').value.trim(),
             admin_phone: document.getElementById('waSetAdminPhone').value.trim(),
             server_alert_group_id: document.getElementById('waSetAlertGroup').value.trim(),
-            deduplication_seconds: parseInt(document.getElementById('waSetDedup').value, 10),
-            max_retries: parseInt(document.getElementById('waSetMaxRetries').value, 10),
-            rate_limit_per_minute: parseInt(document.getElementById('waSetRateLimit').value, 10),
-            message_retention_days: parseInt(document.getElementById('waSetMsgRetention').value, 10),
-            log_retention_days: parseInt(document.getElementById('waSetLogRetention').value, 10),
+            deduplication_seconds: intOrUndef('waSetDedup'),
+            max_retries: intOrUndef('waSetMaxRetries'),
+            rate_limit_per_minute: intOrUndef('waSetRateLimit'),
+            message_retention_days: intOrUndef('waSetMsgRetention'),
+            log_retention_days: intOrUndef('waSetLogRetention'),
             waha_session: document.getElementById('waSetSession').value.trim(),
             server_name: document.getElementById('waSetServerName').value.trim()
         };
