@@ -183,6 +183,9 @@
             setVal('waSetDefaultRecipient', s.default_recipient);
             setVal('waSetAdminPhone', s.admin_phone);
             setVal('waSetAlertGroup', s.server_alert_group_id);
+            setVal('waSetAlertGroupAlias', s.alert_group_alias || 'ekip');
+            const autoChk = document.getElementById('waSetAutoNotify');
+            if (autoChk) autoChk.checked = s.auto_notify_enabled !== false;
             setVal('waSetDedup', s.deduplication_seconds);
             setVal('waSetMaxRetries', s.max_retries);
             setVal('waSetRateLimit', s.rate_limit_per_minute);
@@ -207,6 +210,8 @@
             default_recipient: document.getElementById('waSetDefaultRecipient').value.trim(),
             admin_phone: document.getElementById('waSetAdminPhone').value.trim(),
             server_alert_group_id: document.getElementById('waSetAlertGroup').value.trim(),
+            alert_group_alias: document.getElementById('waSetAlertGroupAlias')?.value.trim() || 'ekip',
+            auto_notify_enabled: document.getElementById('waSetAutoNotify')?.checked !== false,
             deduplication_seconds: intOrUndef('waSetDedup'),
             max_retries: intOrUndef('waSetMaxRetries'),
             rate_limit_per_minute: intOrUndef('waSetRateLimit'),

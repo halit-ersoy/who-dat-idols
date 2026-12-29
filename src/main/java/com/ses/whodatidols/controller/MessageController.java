@@ -6,6 +6,7 @@ import com.ses.whodatidols.repository.MessageRepository;
 import com.ses.whodatidols.repository.PersonRepository;
 import com.ses.whodatidols.service.BadgeService;
 import com.ses.whodatidols.service.WebPushOutboxService;
+import com.ses.whodatidols.service.WhatsAppAlertService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -30,6 +31,9 @@ public class MessageController {
 
     @Autowired(required = false)
     private SimpMessagingTemplate messagingTemplate;
+
+    @Autowired(required = false)
+    private WhatsAppAlertService whatsAppAlertService;
 
     @Autowired
     public MessageController(MessageRepository messageRepository,
@@ -325,6 +329,9 @@ public class MessageController {
                 return ResponseEntity.notFound().build();
 
             messageRepository.reportUser(myId, them.get().getId(), reason, context);
+            if (whatsAppAlertService != null) {
+                whatsAppAlertService.notifyUserReportAsync(myId, them.get().getNickname(), reason, context);
+            }
             return ResponseEntity.ok(Map.of("success", true));
         } catch (Exception e) {
             return ResponseEntity.status(500).body(Map.of("success", false, "message", e.getMessage()));

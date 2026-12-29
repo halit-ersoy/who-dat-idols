@@ -33,11 +33,12 @@ public class SecurityConfig {
                                 .csrf(csrf -> csrf.disable())
                                 .authorizeHttpRequests(auth -> auth
                                                 .requestMatchers("/sitemap.xml", "/sitemap-*.xml", "/robots.txt").permitAll()
+                                                .requestMatchers("/admin/whatsapp/**")
+                                                .hasAnyRole("SUPER_ADMIN", "GELISTIRICI")
                                                 .requestMatchers("/admin/users", "/admin/ban-user",
                                                                 "/admin/update-role", "/admin/delete-user",
                                                                 "/admin/deleted-users", "/admin/restore-user",
-                                                                "/admin/messages/**", "/admin/mail/**",
-                                                                "/admin/whatsapp/**")
+                                                                "/admin/messages/**", "/admin/mail/**")
                                                 .hasAnyRole("SUPER_ADMIN", "KURUCU", "GELISTIRICI", "ADMIN")
                                                 .requestMatchers(
                                                                 "/admin/panel", "/admin/me", "/admin/translate",

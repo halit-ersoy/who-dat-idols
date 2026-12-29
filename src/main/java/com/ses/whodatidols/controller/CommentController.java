@@ -7,6 +7,7 @@ import com.ses.whodatidols.service.BadgeService;
 import com.ses.whodatidols.service.CommentModerationService;
 import com.ses.whodatidols.service.CommentReplyNotificationService;
 import com.ses.whodatidols.service.WebPushOutboxService;
+import com.ses.whodatidols.service.WhatsAppAlertService;
 import com.ses.whodatidols.viewmodel.CommentViewModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -27,6 +28,9 @@ public class CommentController {
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private CommentReplyNotificationService commentReplyNotificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private WhatsAppAlertService whatsAppAlertService;
 
     public CommentController(CommentRepository commentRepository,
                              WebPushOutboxService webPushOutboxService,
@@ -130,6 +134,9 @@ public class CommentController {
                 }
             }
             if (uid != null && approvedImmediately) badgeService.evaluateUserBadges(uid);
+            if (whatsAppAlertService != null) {
+                whatsAppAlertService.notifyCommentIfAdminDirectedAsync(uid, id, parentId, text);
+            }
             return ResponseEntity.ok().build();
         } catch (RuntimeException e) {
             if (e.getMessage() != null && e.getMessage().contains("Unauthorized or Banned")) {

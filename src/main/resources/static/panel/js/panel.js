@@ -453,6 +453,15 @@ document.addEventListener('DOMContentLoaded', function () {
                 reportsNavLink.style.display = 'none';
             }
 
+            // WhatsApp Notification Service Visibility (ONLY SUPER_ADMIN & GELISTIRICI — hidden from KURUCU, ADMIN, CEVIRMEN)
+            const canManageWhatsApp = user.roles.includes('ROLE_SUPER_ADMIN') || user.roles.includes('ROLE_GELISTIRICI');
+            const whatsappNavLink = document.getElementById('nav-whatsapp-section');
+            const whatsappSection = document.getElementById('whatsapp-section');
+            if (!canManageWhatsApp) {
+                if (whatsappNavLink) whatsappNavLink.style.display = 'none';
+                if (whatsappSection) whatsappSection.remove();
+            }
+
             // Update welcome message
             const welcomeH1 = document.querySelector('.welcome h1');
             if (welcomeH1) welcomeH1.innerText = `Hoş Geldin, ${user.username} 👋`;
