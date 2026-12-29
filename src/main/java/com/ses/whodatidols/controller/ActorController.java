@@ -28,11 +28,12 @@ public class ActorController {
     public ResponseEntity<Map<String, Object>> resolveActor(
             @RequestParam(value = "name", required = false) String name,
             @RequestParam(value = "tmdbId", required = false) Integer tmdbId,
+            @RequestParam(value = "tvmazeId", required = false) Integer tvmazeId,
             @RequestParam(value = "photoUrl", required = false) String photoUrl) {
-        if ((name == null || name.isBlank()) && (tmdbId == null || tmdbId <= 0)) {
+        if ((name == null || name.isBlank()) && (tmdbId == null || tmdbId <= 0) && (tvmazeId == null || tvmazeId <= 0)) {
             return ResponseEntity.badRequest().build();
         }
-        UUID actorId = actorRepository.findOrCreateActor(name, photoUrl, tmdbId, null);
+        UUID actorId = actorRepository.findOrCreateActor(name, photoUrl, tmdbId, tvmazeId);
         if (actorId != null) {
             return getActorDetails(actorId);
         }
