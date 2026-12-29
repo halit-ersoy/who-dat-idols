@@ -638,7 +638,9 @@ public class HomeController {
             if (existingUser.isPresent()) {
                 Map<String, Object> error = new HashMap<>();
                 error.put("success", false);
-                error.put("message", "Bu kullanıcı adı zaten kullanımda.");
+                error.put("message", existingUser.get().isDeleted()
+                        ? "Bu kullanıcı adı silinme sürecindeki veya silinmiş bir hesaba aittir. Hesap sizinse 3 gün içinde giriş yaparak kurtarabilirsiniz."
+                        : "Bu kullanıcı adı zaten kullanımda.");
                 return ResponseEntity.badRequest().body(error);
             }
 
@@ -646,7 +648,9 @@ public class HomeController {
             if (existingUser.isPresent()) {
                 Map<String, Object> error = new HashMap<>();
                 error.put("success", false);
-                error.put("message", "Bu e-posta adresi zaten kullanımda.");
+                error.put("message", existingUser.get().isDeleted()
+                        ? "Bu e-posta adresi silinme sürecindeki veya silinmiş bir hesaba aittir. Hesap sizinse 3 gün içinde giriş yaparak kurtarabilirsiniz."
+                        : "Bu e-posta adresi zaten kullanımda.");
                 return ResponseEntity.badRequest().body(error);
             }
 
@@ -809,6 +813,12 @@ public class HomeController {
                     response.addCookie(authCookie);
                 }
                 return ResponseEntity.ok(result);
+            } else if (Boolean.TRUE.equals(result.get("recoveryRequired"))) {
+                loginAttemptService.loginSucceeded(clientIp);
+                return ResponseEntity.ok(result);
+            } else if (Boolean.TRUE.equals(result.get("accountDeleted"))) {
+                loginAttemptService.loginSucceeded(clientIp);
+                return ResponseEntity.status(403).body(result);
             } else {
                 loginAttemptService.loginFailed(clientIp);
                 if (loginAttemptService.isBlocked(clientIp)) {
@@ -825,6 +835,123 @@ public class HomeController {
             errorResponse.put("success", false);
             errorResponse.put("message", e.getMessage());
             return ResponseEntity.badRequest().body(errorResponse);
+        }
+    }
+
+    @PostMapping("/api/user/delete-account")
+    @ResponseBody
+    public ResponseEntity<?> deleteOwnAccount(
+            @CookieValue(name = "wdiAuth", required = false) String cookie,
+            @RequestBody(required = false) Map<String, String> request,
+            HttpServletResponse response) {
+        if (cookie == null || cookie.isBlank()) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Oturum açmanız gerekiyor."));
+        }
+
+        UUID userId = personRepository.findUserIdByCookie(cookie);
+        if (userId == null) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Oturum geçersiz veya süresi dolmuş."));
+        }
+
+        String password = request != null ? request.get("password") : null;
+        String reason = request != null ? request.get("reason") : null;
+        if (password == null || password.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Hesabınızı silmek için mevcut şifrenizi girmelisiniz."));
+        }
+
+        Optional<Person> personOpt = personRepository.findById(userId);
+        if (personOpt.isEmpty() || personOpt.get().isDeleted()) {
+            return ResponseEntity.status(404).body(Map.of("success", false, "message", "Kullanıcı bulunamadı."));
+        }
+
+        Person person = personOpt.get();
+        if (person.getPassword() == null || !person.getPassword().equals(password)) {
+            return ResponseEntity.status(403).body(Map.of("success", false, "message", "Girdiğiniz şifre hatalı."));
+        }
+
+        try {
+            Map<String, Object> result = personRepository.softDeleteAccount(
+                    userId,
+                    "SELF",
+                    reason,
+                    PersonRepository.DEFAULT_RECOVERY_GRACE_DAYS);
+
+            if (!Boolean.TRUE.equals(result.get("success"))) {
+                return ResponseEntity.badRequest().body(result);
+            }
+
+            ResponseCookie clearCookie = ResponseCookie.from("wdiAuth", "")
+                    .httpOnly(true)
+                    .path("/")
+                    .maxAge(0)
+                    .secure(true)
+                    .sameSite("Lax")
+                    .build();
+            response.addHeader(HttpHeaders.SET_COOKIE, clearCookie.toString());
+
+            Cookie legacyCookie = new Cookie("wdiAuth", "");
+            legacyCookie.setHttpOnly(true);
+            legacyCookie.setPath("/");
+            legacyCookie.setMaxAge(0);
+            legacyCookie.setSecure(true);
+            response.addCookie(legacyCookie);
+
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(Map.of("success", false, "message", "Hesap silinirken bir hata oluştu: " + e.getMessage()));
+        }
+    }
+
+    @PostMapping("/api/user/recover-account")
+    @ResponseBody
+    public ResponseEntity<?> recoverAccount(
+            @RequestBody(required = false) Map<String, String> request,
+            HttpServletResponse response) {
+        String clientIp = getClientIp();
+        if (loginAttemptService.isBlocked(clientIp)) {
+            return ResponseEntity.status(429).body(Map.of(
+                    "success", false,
+                    "message", "Çok fazla hatalı deneme yaptınız. Lütfen 5 dakika sonra tekrar deneyiniz."));
+        }
+
+        String recoveryToken = request != null ? request.get("recoveryToken") : null;
+        if (recoveryToken == null || recoveryToken.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Kurtarma anahtarı gerekli."));
+        }
+
+        try {
+            Map<String, Object> result = personRepository.recoverAccountByToken(recoveryToken, "whodatidols");
+            if (Boolean.TRUE.equals(result.get("success"))) {
+                loginAttemptService.loginSucceeded(clientIp);
+                Object cookieObj = result.get("cookie");
+                if (cookieObj != null) {
+                    Cookie authCookie = new Cookie("wdiAuth", cookieObj.toString());
+                    authCookie.setHttpOnly(true);
+                    authCookie.setPath("/");
+                    authCookie.setMaxAge(7 * 24 * 60 * 60);
+                    authCookie.setSecure(true);
+                    response.addCookie(authCookie);
+
+                    ResponseCookie springCookie = ResponseCookie.from("wdiAuth", cookieObj.toString())
+                            .httpOnly(true)
+                            .path("/")
+                            .maxAge(7 * 24 * 60 * 60)
+                            .secure(true)
+                            .sameSite("Lax")
+                            .build();
+                    response.addHeader(HttpHeaders.SET_COOKIE, springCookie.toString());
+                }
+                return ResponseEntity.ok(result);
+            }
+
+            if (Boolean.TRUE.equals(result.get("isBanned"))) {
+                return ResponseEntity.status(403).body(result);
+            }
+
+            loginAttemptService.loginFailed(clientIp);
+            return ResponseEntity.status(400).body(result);
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(Map.of("success", false, "message", "Hesap kurtarılırken bir hata oluştu: " + e.getMessage()));
         }
     }
 

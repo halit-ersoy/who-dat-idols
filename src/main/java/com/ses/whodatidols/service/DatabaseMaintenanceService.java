@@ -1,6 +1,7 @@
 package com.ses.whodatidols.service;
 
 import com.ses.whodatidols.repository.ContentRequestRepository;
+import com.ses.whodatidols.repository.PersonRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -14,10 +15,14 @@ public class DatabaseMaintenanceService {
     private static final Logger logger = LoggerFactory.getLogger(DatabaseMaintenanceService.class);
     private final JdbcTemplate jdbcTemplate;
     private final ContentRequestRepository contentRequestRepository;
+    private final PersonRepository personRepository;
 
-    public DatabaseMaintenanceService(JdbcTemplate jdbcTemplate, ContentRequestRepository contentRequestRepository) {
+    public DatabaseMaintenanceService(JdbcTemplate jdbcTemplate,
+                                      ContentRequestRepository contentRequestRepository,
+                                      PersonRepository personRepository) {
         this.jdbcTemplate = jdbcTemplate;
         this.contentRequestRepository = contentRequestRepository;
+        this.personRepository = personRepository;
     }
 
     /**
@@ -50,6 +55,15 @@ public class DatabaseMaintenanceService {
             }
         } catch (Exception e) {
             logger.error("Error occurred during expired content request cleanup: {}", e.getMessage(), e);
+        }
+
+        try {
+            int finalized = personRepository.finalizeExpiredDeletedAccounts();
+            if (finalized > 0) {
+                logger.info("Finalized {} deleted accounts whose 3-day recovery window expired.", finalized);
+            }
+        } catch (Exception e) {
+            logger.error("Error occurred while finalizing expired deleted accounts: {}", e.getMessage(), e);
         }
     }
 }

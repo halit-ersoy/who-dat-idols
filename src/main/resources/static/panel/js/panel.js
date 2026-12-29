@@ -5145,6 +5145,14 @@ document.addEventListener('DOMContentLoaded', function () {
             const query = this.value.toLowerCase().trim();
             const rows = document.querySelectorAll('#userTable tbody tr');
             rows.forEach(row => {
+                if (row.cells.length < 3) return;
+                const nickname = row.cells[1].innerText.toLowerCase();
+                const email = row.cells[2].innerText.toLowerCase();
+                row.style.display = (nickname.includes(query) || email.includes(query)) ? '' : 'none';
+            });
+            const deletedRows = document.querySelectorAll('#deletedUserTable tbody tr');
+            deletedRows.forEach(row => {
+                if (row.cells.length < 2) return;
                 const nickname = row.cells[0].innerText.toLowerCase();
                 const email = row.cells[1].innerText.toLowerCase();
                 row.style.display = (nickname.includes(query) || email.includes(query)) ? '' : 'none';
@@ -5253,6 +5261,120 @@ document.addEventListener('DOMContentLoaded', function () {
                 });
             })
             .catch(err => console.error("User fetch error:", err));
+
+        fetchDeletedUsers();
+    }
+
+    function formatPanelDate(value) {
+        if (!value) return '-';
+        try {
+            return new Date(value).toLocaleString('tr-TR', {
+                day: '2-digit', month: '2-digit', year: 'numeric',
+                hour: '2-digit', minute: '2-digit'
+            });
+        } catch (e) {
+            return String(value);
+        }
+    }
+
+    function fetchDeletedUsers() {
+        const roles = window.currentAdmin ? window.currentAdmin.roles : [];
+        const isSuperAdmin = roles.includes('ROLE_SUPER_ADMIN') || roles.includes('ROLE_KURUCU') || roles.includes('ROLE_GELISTIRICI');
+        if (!isSuperAdmin) return;
+
+        fetch('/admin/deleted-users')
+            .then(res => res.json())
+            .then(items => {
+                const list = Array.isArray(items) ? items : [];
+                const badgeEl = document.getElementById('deletedUserCountBadge');
+                if (badgeEl) badgeEl.innerText = list.filter(x => x.status !== 'RESTORED').length;
+
+                const tbody = document.querySelector('#deletedUserTable tbody');
+                if (!tbody) return;
+                tbody.innerHTML = '';
+
+                if (list.length === 0) {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = '<td colspan="9" style="text-align:center; padding: 24px; color: #aaa;">Silinen hesap kaydı bulunmuyor.</td>';
+                    tbody.appendChild(tr);
+                    return;
+                }
+
+                list.forEach(item => {
+                    const tr = document.createElement('tr');
+                    const nicknameDisplay = escapeHtml(item.nickname || '-');
+                    const emailDisplay = escapeHtml(item.email || '-');
+                    const fullNameDisplay = escapeHtml(`${item.name || ''} ${item.surname || ''}`.trim() || '-');
+                    const reasonDisplay = escapeHtml(item.deletedReason || '-');
+                    const actorLabel = item.deletedBy === 'ADMIN' ? 'Yönetici' : 'Kullanıcı';
+
+                    let statusBadge = '<span class="badge" style="background:#7f1d1d; color:#fff; padding:4px 8px; border-radius:4px; font-weight:700;">Silindi</span>';
+                    if (item.status === 'PENDING_DELETION' && item.recoverable) {
+                        statusBadge = '<span class="badge" style="background:#d97706; color:#fff; padding:4px 8px; border-radius:4px; font-weight:700;">Kurtarılabilir (3 Gün)</span>';
+                    } else if (item.status === 'RESTORED') {
+                        statusBadge = '<span class="badge" style="background:var(--primary-color); color:#fff; padding:4px 8px; border-radius:4px; font-weight:700;">Kurtarıldı</span>';
+                    }
+
+                    const canRestore = item.status === 'PENDING_DELETION' || item.status === 'DELETED';
+                    const actionHtml = canRestore
+                        ? `<button class="action-btn-premium btn-unban" onclick="restoreDeletedUser('${item.userId}', '${nicknameDisplay.replace(/'/g, "\\'")}')" title="Hesabı Geri Yükle"><i class="fas fa-rotate-left"></i></button>`
+                        : '<span style="color:#888; font-size:0.8rem;">Aktif</span>';
+
+                    tr.innerHTML = `
+                        <td style="font-weight: 600;">${nicknameDisplay}</td>
+                        <td title="${emailDisplay}">${emailDisplay.length > 25 ? emailDisplay.substring(0, 25) + '...' : emailDisplay}</td>
+                        <td>${fullNameDisplay}</td>
+                        <td>${actorLabel}</td>
+                        <td>${formatPanelDate(item.deletedAt)}</td>
+                        <td>${formatPanelDate(item.recoveryDeadline)}</td>
+                        <td style="max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${reasonDisplay}">${reasonDisplay}</td>
+                        <td>${statusBadge}</td>
+                        <td>${actionHtml}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            })
+            .catch(err => console.error("Deleted users fetch error:", err));
+    }
+
+    window.restoreDeletedUser = function (userId, nickname) {
+        if (!confirm(`"${nickname}" hesabını silinen hesaplardan geri yüklemek istediğinize emin misiniz?`)) {
+            return;
+        }
+        const formData = new URLSearchParams();
+        formData.append('userId', userId);
+        fetch('/admin/restore-user', {
+            method: 'POST',
+            body: formData
+        }).then(async res => {
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.success) {
+                alert(data.message || "Hesap geri yüklendi.");
+                fetchUsers();
+            } else {
+                alert("Hata: " + (data.message || res.statusText));
+            }
+        });
+    };
+
+    const tabActiveUsersBtn = document.getElementById('tabActiveUsers');
+    const tabDeletedUsersBtn = document.getElementById('tabDeletedUsers');
+    const activeUserTableContainer = document.getElementById('activeUserTableContainer');
+    const deletedUserTableContainer = document.getElementById('deletedUserTableContainer');
+    if (tabActiveUsersBtn && tabDeletedUsersBtn && activeUserTableContainer && deletedUserTableContainer) {
+        tabActiveUsersBtn.addEventListener('click', () => {
+            activeUserTableContainer.style.display = '';
+            deletedUserTableContainer.style.display = 'none';
+            tabActiveUsersBtn.classList.add('btn-primary');
+            tabDeletedUsersBtn.classList.remove('btn-primary');
+        });
+        tabDeletedUsersBtn.addEventListener('click', () => {
+            activeUserTableContainer.style.display = 'none';
+            deletedUserTableContainer.style.display = '';
+            tabDeletedUsersBtn.classList.add('btn-primary');
+            tabActiveUsersBtn.classList.remove('btn-primary');
+            fetchDeletedUsers();
+        });
     }
 
     window.updateUserRoleUnified = function (userId, role, _optionElement) {
@@ -5333,7 +5455,7 @@ document.addEventListener('DOMContentLoaded', function () {
     };
 
     window.deleteUser = function (userId, nickname) {
-        if (!confirm(`"${nickname}" isimli kullanıcıyı kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.`)) {
+        if (!confirm(`"${nickname}" isimli kullanıcıyı silinen hesaplar arşivine taşımak istediğinize emin misiniz? Hesap veritabanından kalıcı olarak silinmeyecektir.`)) {
             return;
         }
 
@@ -5341,7 +5463,7 @@ document.addEventListener('DOMContentLoaded', function () {
             method: 'DELETE'
         }).then(res => {
             if (res.ok) {
-                alert("Kullanıcı başarıyla silindi.");
+                alert("Kullanıcı silinen hesaplar arşivine taşındı.");
                 fetchUsers();
             } else {
                 res.text().then(msg => alert("Hata: " + msg));

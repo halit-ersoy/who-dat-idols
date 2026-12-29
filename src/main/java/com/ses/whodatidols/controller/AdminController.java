@@ -767,7 +767,7 @@ public class AdminController {
             Integer totalEpisodes = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM Episode", Integer.class);
 
 
-            Integer totalUsers = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM Person", Integer.class);
+            Integer totalUsers = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM Person WHERE ISNULL(isDeleted, 0) = 0", Integer.class);
 
 
             stats.put("movies", totalMovies != null ? totalMovies : 0);
@@ -3592,7 +3592,7 @@ public class AdminController {
 
             personRepository.deleteUser(userId);
 
-            return ResponseEntity.ok("Kullanıcı başarıyla silindi.");
+            return ResponseEntity.ok("Kullanıcı silinen hesaplar arşivine taşındı.");
 
         } catch (Exception e) {
 
@@ -3600,6 +3600,29 @@ public class AdminController {
 
         }
 
+    }
+
+    @GetMapping("/deleted-users")
+    public ResponseEntity<List<com.ses.whodatidols.model.DeletedAccount>> getDeletedUsers() {
+        return ResponseEntity.ok(personRepository.findAllDeletedAccounts());
+    }
+
+    @PostMapping("/restore-user")
+    public ResponseEntity<Map<String, Object>> restoreUser(
+            @RequestParam("userId") UUID userId,
+            Authentication authentication) {
+        String restoredBy = (authentication != null && authentication.getName() != null)
+                ? authentication.getName()
+                : "ADMIN";
+        try {
+            Map<String, Object> result = personRepository.adminRestoreAccount(userId, restoredBy);
+            if (Boolean.TRUE.equals(result.get("success"))) {
+                return ResponseEntity.ok(result);
+            }
+            return ResponseEntity.badRequest().body(result);
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(Map.of("success", false, "message", "Hata: " + e.getMessage()));
+        }
     }
 
 

@@ -35,6 +35,7 @@ public class SecurityConfig {
                                                 .requestMatchers("/sitemap.xml", "/sitemap-*.xml", "/robots.txt").permitAll()
                                                 .requestMatchers("/admin/users", "/admin/ban-user",
                                                                 "/admin/update-role", "/admin/delete-user",
+                                                                "/admin/deleted-users", "/admin/restore-user",
                                                                 "/admin/messages/**", "/admin/mail/**")
                                                 .hasAnyRole("SUPER_ADMIN", "KURUCU", "GELISTIRICI", "ADMIN")
                                                 .requestMatchers(
@@ -84,6 +85,9 @@ public class SecurityConfig {
                         Optional<Person> personOp = personRepository.findByNicknameOrEmail(username);
                         if (personOp.isPresent()) {
                                 Person person = personOp.get();
+                                if (person.isDeleted()) {
+                                        throw new UsernameNotFoundException("Hesap silinmiştir: " + username);
+                                }
                                 // Check if user has ADMIN, SUPER_ADMIN, KURUCU, GELISTIRICI or CEVIRMEN role in
                                 // DB
                                 String dbRole = person.getRole();

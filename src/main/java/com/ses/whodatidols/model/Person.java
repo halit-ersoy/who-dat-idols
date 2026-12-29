@@ -31,6 +31,9 @@ public class Person {
     private String bannerColor2;
     private String nickColor;
     private String nickGlow;
+    private boolean isDeleted = false;
+    private Instant deletedAt;
+    private Instant deletionScheduledFor;
 
     // Default constructor
     public Person() {
@@ -254,5 +257,30 @@ public class Person {
 
     public void setNickGlow(String nickGlow) {
         this.nickGlow = nickGlow;
+    }
+
+    @JsonProperty("isDeleted")
+    public boolean isDeleted() {
+        return isDeleted;
+    }
+
+    public void setDeleted(boolean deleted) {
+        isDeleted = deleted;
+    }
+
+    public Instant getDeletedAt() {
+        return deletedAt;
+    }
+
+    public void setDeletedAt(Instant deletedAt) {
+        this.deletedAt = deletedAt;
+    }
+
+    public Instant getDeletionScheduledFor() {
+        return deletionScheduledFor;
+    }
+
+    public void setDeletionScheduledFor(Instant deletionScheduledFor) {
+        this.deletionScheduledFor = deletionScheduledFor;
     }
 }
