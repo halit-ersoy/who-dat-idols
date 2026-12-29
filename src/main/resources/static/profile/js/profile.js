@@ -1074,6 +1074,7 @@ function initCollectionModal() {
     const closeModal = () => {
         modal.style.display = 'none';
         activeCollectionModalList = null;
+        syncModalScrollLock();
     };
 
     if (closeBtn) closeBtn.addEventListener('click', closeModal);
@@ -1112,6 +1113,7 @@ function openCollectionModal(list) {
 
     renderCollectionModalItems();
     modal.style.display = 'flex';
+    syncModalScrollLock();
 }
 
 function renderCollectionModalItems() {
@@ -1347,6 +1349,7 @@ function initBioModal() {
 
     const closeModal = () => {
         if (modal) modal.style.display = 'none';
+        syncModalScrollLock();
     };
 
     closeBtn?.addEventListener('click', closeModal);
@@ -1397,6 +1400,7 @@ function openBioModal() {
     textarea.value = currentBio;
     if (counter) counter.textContent = String(currentBio.length);
     modal.style.display = 'flex';
+    syncModalScrollLock();
     textarea.focus();
 }
 
@@ -1419,6 +1423,7 @@ function initPrivacyModal() {
 
     const closeModal = () => {
         if (modal) modal.style.display = 'none';
+        syncModalScrollLock();
     };
 
     closeBtn?.addEventListener('click', closeModal);
@@ -1491,10 +1496,32 @@ function openPrivacyModal() {
     }
 
     modal.style.display = 'flex';
+    syncModalScrollLock();
 }
 
 /* --- Cosmetics Modal --- */
 let activeCosmeticTab = 'frames';
+let lockedScrollY = 0;
+let isModalScrollLocked = false;
+
+function syncModalScrollLock() {
+    const hasOpenModal = Array.from(document.querySelectorAll('.modal'))
+        .some(el => getComputedStyle(el).display !== 'none' && el.style.display === 'flex');
+
+    if (hasOpenModal && !isModalScrollLocked) {
+        lockedScrollY = window.scrollY || window.pageYOffset || 0;
+        document.documentElement.classList.add('profile-modal-open');
+        document.body.classList.add('profile-modal-open');
+        document.body.style.top = `-${lockedScrollY}px`;
+        isModalScrollLocked = true;
+    } else if (!hasOpenModal && isModalScrollLocked) {
+        document.documentElement.classList.remove('profile-modal-open');
+        document.body.classList.remove('profile-modal-open');
+        document.body.style.top = '';
+        window.scrollTo(0, lockedScrollY);
+        isModalScrollLocked = false;
+    }
+}
 
 function switchCosmeticTab(tabKey) {
     activeCosmeticTab = tabKey || 'frames';
@@ -1515,12 +1542,17 @@ function initCosmeticsModal() {
 
     const closeModal = () => {
         if (modal) modal.style.display = 'none';
+        syncModalScrollLock();
     };
 
     closeBtn?.addEventListener('click', closeModal);
     cancelBtn?.addEventListener('click', closeModal);
     window.addEventListener('click', (e) => {
         if (e.target === modal) closeModal();
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && modal?.style.display === 'flex') closeModal();
     });
 
     document.querySelectorAll('#cosmetics-tabs-bar .cosmetics-tab-btn').forEach(btn => {
@@ -1610,6 +1642,7 @@ function openCosmeticsModal() {
     switchCosmeticTab('frames');
     renderCosmeticsModalOptions(cosmetics);
     if (modal) modal.style.display = 'flex';
+    syncModalScrollLock();
 }
 
 function updateLiveCosmeticsPreview(cosmetics) {
@@ -2007,6 +2040,7 @@ function initFollowModal() {
 
     const closeModal = () => {
         if (modal) modal.style.display = 'none';
+        syncModalScrollLock();
     };
 
     closeBtn?.addEventListener('click', closeModal);
@@ -2029,6 +2063,7 @@ function openFollowModal(tab) {
     if (fgc) fgc.textContent = formatNumber(p.followingCount ?? 0);
 
     modal.style.display = 'flex';
+    syncModalScrollLock();
     loadFollowModalTab(tab || 'followers');
 }
 
