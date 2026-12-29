@@ -3,6 +3,8 @@
     'use strict';
 
     const API_BASE = '/admin/whatsapp';
+    const DEFAULT_COMMENT_TEMPLATE = '[{site}] Yeni yorum ({gonderen})\n{icerik}: {ozet}';
+    const DEFAULT_REPORT_TEMPLATE = '[{site}] Kullanıcı bildirimi\n{bildiren} → {bildirilen}: {ozet}';
     let initialized = false;
     let qrTimer = null;
     let historyPage = 1;
@@ -193,6 +195,8 @@
             setVal('waSetLogRetention', s.log_retention_days);
             setVal('waSetSession', s.waha_session);
             setVal('waSetServerName', s.server_name);
+            setVal('waSetCommentTemplate', s.comment_template || DEFAULT_COMMENT_TEMPLATE);
+            setVal('waSetReportTemplate', s.report_template || DEFAULT_REPORT_TEMPLATE);
         } catch (err) {
             showBanner(err.message, 'err');
         }
@@ -218,7 +222,9 @@
             message_retention_days: intOrUndef('waSetMsgRetention'),
             log_retention_days: intOrUndef('waSetLogRetention'),
             waha_session: document.getElementById('waSetSession').value.trim(),
-            server_name: document.getElementById('waSetServerName').value.trim()
+            server_name: document.getElementById('waSetServerName').value.trim(),
+            comment_template: document.getElementById('waSetCommentTemplate')?.value.trim() || DEFAULT_COMMENT_TEMPLATE,
+            report_template: document.getElementById('waSetReportTemplate')?.value.trim() || DEFAULT_REPORT_TEMPLATE
         };
         try {
             await apiFetch('/settings', { method: 'PUT', body: JSON.stringify(payload) });
@@ -554,6 +560,14 @@
         document.getElementById('waSessLogoutBtn')?.addEventListener('click', () => sessionAction('logout'));
 
         document.getElementById('waSettingsForm')?.addEventListener('submit', saveSettings);
+        document.getElementById('waResetCommentTplBtn')?.addEventListener('click', () => {
+            const el = document.getElementById('waSetCommentTemplate');
+            if (el) el.value = DEFAULT_COMMENT_TEMPLATE;
+        });
+        document.getElementById('waResetReportTplBtn')?.addEventListener('click', () => {
+            const el = document.getElementById('waSetReportTemplate');
+            if (el) el.value = DEFAULT_REPORT_TEMPLATE;
+        });
         document.getElementById('waRecipientForm')?.addEventListener('submit', saveRecipient);
         document.getElementById('waGroupForm')?.addEventListener('submit', saveGroupAlias);
         document.getElementById('waLoadWahaGroupsBtn')?.addEventListener('click', loadWahaGroups);

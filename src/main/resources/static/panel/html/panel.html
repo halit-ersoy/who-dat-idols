@@ -3440,6 +3440,26 @@
                                         <input type="number" id="waSetLogRetention" min="1" max="365">
                                     </div>
                                 </div>
+                                <div class="wa-field" style="margin-bottom:14px;">
+                                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                                        <label for="waSetCommentTemplate">Yorum Bildirim Taslağı (WDI &amp; BLDizi)</label>
+                                        <button type="button" class="wa-btn wa-btn-sm" id="waResetCommentTplBtn">Varsayılana Sıfırla</button>
+                                    </div>
+                                    <textarea id="waSetCommentTemplate" rows="2" placeholder="[{site}] Yeni yorum ({gonderen})&#10;{icerik}: {ozet}"></textarea>
+                                    <small style="color:rgba(255,255,255,0.58);font-size:0.78rem;">
+                                        Değişkenler: <code>{site}</code> <code>{gonderen}</code> <code>{icerik}</code> <code>{konu}</code> <code>{ozet}</code> <code>{tarih}</code>
+                                    </small>
+                                </div>
+                                <div class="wa-field" style="margin-bottom:16px;">
+                                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                                        <label for="waSetReportTemplate">Kullanıcı Bildirimi (Rapor) Taslağı (WDI &amp; BLDizi)</label>
+                                        <button type="button" class="wa-btn wa-btn-sm" id="waResetReportTplBtn">Varsayılana Sıfırla</button>
+                                    </div>
+                                    <textarea id="waSetReportTemplate" rows="2" placeholder="[{site}] Kullanıcı bildirimi&#10;{bildiren} → {bildirilen}: {ozet}"></textarea>
+                                    <small style="color:rgba(255,255,255,0.58);font-size:0.78rem;">
+                                        Değişkenler: <code>{site}</code> <code>{bildiren}</code> <code>{bildirilen}</code> <code>{neden}</code> <code>{konu}</code> <code>{ozet}</code> <code>{tarih}</code>
+                                    </small>
+                                </div>
                                 <button type="submit" class="wa-btn wa-btn-primary"><i class="fas fa-save"></i> Ayarları Kaydet</button>
                             </form>
                         </div>
@@ -4258,7 +4278,7 @@
     </div>
 
     <script src="/panel/js/panel.js?v=26"></script>
-    <script src="/panel/js/whatsappPanel.js?v=3"></script>
+    <script src="/panel/js/whatsappPanel.js?v=4"></script>
 </body>
 
 </html>

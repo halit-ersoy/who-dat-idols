@@ -31,13 +31,13 @@ class WhatsAppAlertServiceTest {
         }
 
         @Override
-        protected void dispatchNotify(String level, String title, String message, String groupAlias) {
-            sent.add(new String[]{level, title, message, groupAlias});
+        protected void dispatchGroupMessage(String message, String groupAlias) {
+            sent.add(new String[]{message, groupAlias});
         }
     }
 
     @Test
-    void sendsAiSummarizedCommentWithoutVerbatimRawText() {
+    void sendsMinimalAiSummarizedCommentWithoutNoisyBoilerplate() {
         UUID uid = UUID.randomUUID();
         Person user = new Person();
         user.setId(uid);
@@ -51,19 +51,17 @@ class WhatsAppAlertServiceTest {
         svc.nextAi = new WhatsAppAlertService.AiSummary(
                 true,
                 "Altyazı Sorunu",
-                "Kullanıcı 3. bölümdeki altyazı kaymasının düzeltilmesini talep ediyor."
+                "3. bölümdeki altyazı kaymasının düzeltilmesi isteniyor."
         );
 
-        String rawComment = "Admin merhaba bu cok gizli ham metin 12345 ne zaman duzeltilir?";
-        svc.handleCommentAlert(uid, null, null, rawComment);
+        svc.handleCommentAlert(uid, null, null, "Admin merhaba bu cok gizli ham metin 12345 ne zaman duzeltilir?");
 
         assertEquals(1, svc.sent.size());
-        assertEquals("INFO", svc.sent.get(0)[0]);
-        assertEquals("Admine Yorum Geldi", svc.sent.get(0)[1]);
-        assertTrue(svc.sent.get(0)[2].contains("Ayse"));
-        assertTrue(svc.sent.get(0)[2].contains("Altyazı Sorunu"));
-        assertFalse(svc.sent.get(0)[2].contains("12345"));
-        assertEquals("ekip", svc.sent.get(0)[3]);
+        String msg = svc.sent.get(0)[0];
+        assertEquals("[WDI] Yeni yorum (Ayse)\nİçerik: 3. bölümdeki altyazı kaymasının düzeltilmesi isteniyor.", msg);
+        assertFalse(msg.contains("12345"));
+        assertFalse(msg.contains("Sunucu:"));
+        assertEquals("ekip", svc.sent.get(0)[1]);
     }
 
     @Test
@@ -92,7 +90,7 @@ class WhatsAppAlertServiceTest {
     }
 
     @Test
-    void userReportUsesSafeFallbackWhenAiUnavailable() {
+    void userReportStripsRawReasonNoteAndUsesMinimalTemplate() {
         UUID repId = UUID.randomUUID();
         Person reporter = new Person();
         reporter.setId(repId);
@@ -105,13 +103,13 @@ class WhatsAppAlertServiceTest {
         RecordingAlertService svc = new RecordingAlertService(personRepo, null);
         svc.nextAi = null;
 
-        svc.handleUserReportAlert(repId, "BadUser", "Taciz", "secret-raw-abuse-text-999");
+        svc.handleUserReportAlert(repId, "BadUser", "Uygunsuz İçerik: secret-raw-abuse-text-999", "");
 
         assertEquals(1, svc.sent.size());
-        assertEquals("WARNING", svc.sent.get(0)[0]);
-        assertTrue(svc.sent.get(0)[2].contains("Zeynep"));
-        assertTrue(svc.sent.get(0)[2].contains("BadUser"));
-        assertFalse(svc.sent.get(0)[2].contains("secret-raw-abuse-text-999"));
-        assertEquals("ekip", svc.sent.get(0)[3]);
+        String msg = svc.sent.get(0)[0];
+        assertTrue(msg.startsWith("[WDI] Kullanıcı bildirimi\nZeynep → BadUser:"));
+        assertFalse(msg.contains("secret-raw-abuse-text-999"));
+        assertEquals("Uygunsuz İçerik", WhatsAppAlertService.extractReasonCategory("Uygunsuz İçerik: secret-raw-abuse-text-999"));
+        assertEquals("ekip", svc.sent.get(0)[1]);
     }
 }
