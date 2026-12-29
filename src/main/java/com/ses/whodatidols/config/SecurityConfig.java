@@ -36,7 +36,8 @@ public class SecurityConfig {
                                                 .requestMatchers("/admin/users", "/admin/ban-user",
                                                                 "/admin/update-role", "/admin/delete-user",
                                                                 "/admin/deleted-users", "/admin/restore-user",
-                                                                "/admin/messages/**", "/admin/mail/**")
+                                                                "/admin/messages/**", "/admin/mail/**",
+                                                                "/admin/whatsapp/**")
                                                 .hasAnyRole("SUPER_ADMIN", "KURUCU", "GELISTIRICI", "ADMIN")
                                                 .requestMatchers(
                                                                 "/admin/panel", "/admin/me", "/admin/translate",

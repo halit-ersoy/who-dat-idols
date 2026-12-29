@@ -14,6 +14,7 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="stylesheet" href="/elements/variables.css">
     <link rel="stylesheet" href="/panel/css/panel.css?v=25">
+    <link rel="stylesheet" href="/panel/css/whatsappPanel.css?v=1">
     <script src="/homepage/js/devtools-protection.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
@@ -167,6 +168,9 @@
                 <a href="#dmca-section" class="nav-link" data-section="dmca-section" id="nav-dmca-section">
                     <i class="fas fa-scale-balanced"></i> <span>Telif / DMCA</span>
                     <span class="nav-badge" id="sidebar-dmca-pending-badge" style="display:none; background: #ef4444; color: #fff; font-weight: 700; border-radius: 20px; padding: 2px 7px; font-size: 0.7rem; margin-left: auto;">0</span>
+                </a>
+                <a href="#whatsapp-section" class="nav-link" data-section="whatsapp-section" id="nav-whatsapp-section">
+                    <i class="fab fa-whatsapp"></i> <span>WhatsApp Bildirim</span>
                 </a>
             </nav>
 
@@ -3300,6 +3304,338 @@
                 </div>
             </section>
 
+            <!-- WHATSAPP BİLDİRİM SERVİSİ YÖNETİMİ -->
+            <section id="whatsapp-section" class="admin-section" style="display: none;">
+                <div class="section-header">
+                    <div>
+                        <h2><i class="fab fa-whatsapp" style="color:#25d366;"></i> WhatsApp Bildirim Servisi</h2>
+                        <p style="margin:6px 0 0;color:rgba(255,255,255,0.62);font-size:0.9rem;">
+                            Who Dat Idols ve BL Dizi için ortak bağımsız WAHA Core servisini yönetin, QR ile hesap bağlayın, alıcı/grup izin listelerini ve kuyruğu kontrol edin.
+                        </p>
+                    </div>
+                    <button type="button" class="wa-btn" id="waRefreshStatusBtn">
+                        <i class="fas fa-sync-alt"></i> Durumu Yenile
+                    </button>
+                </div>
+
+                <div class="wa-panel-wrap">
+                    <div id="waBanner" class="wa-banner"></div>
+
+                    <div class="wa-stats-grid">
+                        <div class="wa-stat-card" style="grid-column: span 2;">
+                            <span class="wa-stat-label">Bağlantı Durumu</span>
+                            <div id="waConnBadge"><span class="wa-badge wa-badge-warning">Kontrol ediliyor...</span></div>
+                            <span id="waAccountInfo" style="font-size:0.8rem;color:rgba(255,255,255,0.6);">-</span>
+                        </div>
+                        <div class="wa-stat-card">
+                            <span class="wa-stat-label">Oturum</span>
+                            <span class="wa-stat-value" id="waSessionName" style="font-size:1.05rem;">-</span>
+                        </div>
+                        <div class="wa-stat-card">
+                            <span class="wa-stat-label">Kuyrukta</span>
+                            <span class="wa-stat-value" id="waCountPending">0</span>
+                        </div>
+                        <div class="wa-stat-card">
+                            <span class="wa-stat-label">Kabul (WAHA)</span>
+                            <span class="wa-stat-value" id="waCountAccepted">0</span>
+                        </div>
+                        <div class="wa-stat-card">
+                            <span class="wa-stat-label">Teslim (Onaylı)</span>
+                            <span class="wa-stat-value" id="waCountDelivered">0</span>
+                        </div>
+                        <div class="wa-stat-card">
+                            <span class="wa-stat-label">Başarısız</span>
+                            <span class="wa-stat-value" id="waCountFailed">0</span>
+                        </div>
+                        <div class="wa-stat-card">
+                            <span class="wa-stat-label">Belirsiz</span>
+                            <span class="wa-stat-value" id="waCountUnknown">0</span>
+                        </div>
+                    </div>
+
+                    <div class="wa-subtabs">
+                        <button type="button" class="wa-subtab-btn active" data-wa-tab="connection"><i class="fas fa-qrcode"></i> Bağlantı &amp; QR</button>
+                        <button type="button" class="wa-subtab-btn" data-wa-tab="settings"><i class="fas fa-sliders-h"></i> Ayarlar</button>
+                        <button type="button" class="wa-subtab-btn" data-wa-tab="recipients"><i class="fas fa-address-book"></i> Alıcılar &amp; Gruplar</button>
+                        <button type="button" class="wa-subtab-btn" data-wa-tab="test"><i class="fas fa-paper-plane"></i> Test Gönder</button>
+                        <button type="button" class="wa-subtab-btn" data-wa-tab="queue"><i class="fas fa-list-check"></i> Kuyruk &amp; Geçmiş</button>
+                        <button type="button" class="wa-subtab-btn" data-wa-tab="audit"><i class="fas fa-shield-alt"></i> Denetim Kaydı</button>
+                    </div>
+
+                    <!-- Bağlantı & QR -->
+                    <div id="wa-tab-connection" class="wa-tab-pane active">
+                        <div class="wa-card">
+                            <h3><i class="fas fa-link"></i> WhatsApp Oturum &amp; QR Eşleştirme</h3>
+                            <p class="wa-card-desc">
+                                Gerçek WhatsApp hesabı bağlama işlemi yalnızca sizin tarafınızdan yapılmalıdır. Oturumu başlattıktan sonra QR kodunu getirip telefonunuzdan okutun.
+                                API anahtarları yalnızca sunucu tarafında tutulur ve tarayıcıya gönderilmez.
+                            </p>
+                            <div class="wa-btn-row">
+                                <button type="button" class="wa-btn wa-btn-primary" id="waSessStartBtn"><i class="fas fa-play"></i> Oturumu Başlat</button>
+                                <button type="button" class="wa-btn" id="waFetchQrBtn"><i class="fas fa-qrcode"></i> QR Kodunu Göster</button>
+                                <button type="button" class="wa-btn" id="waSessRestartBtn"><i class="fas fa-rotate"></i> Yeniden Başlat</button>
+                                <button type="button" class="wa-btn" id="waSessStopBtn"><i class="fas fa-stop"></i> Durdur</button>
+                                <button type="button" class="wa-btn wa-btn-danger" id="waSessLogoutBtn"><i class="fas fa-right-from-bracket"></i> Çıkış Yap</button>
+                            </div>
+                            <div id="waQrBox" class="wa-qr-box">
+                                <span style="color:rgba(255,255,255,0.6);">QR kodunu görüntülemek için &ldquo;QR Kodunu Göster&rdquo; butonuna tıklayın.</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Ayarlar -->
+                    <div id="wa-tab-settings" class="wa-tab-pane">
+                        <div class="wa-card">
+                            <h3><i class="fas fa-sliders-h"></i> Çalışma Zamanı Ayarları</h3>
+                            <form id="waSettingsForm">
+                                <div class="wa-form-grid">
+                                    <div class="wa-field">
+                                        <label for="waSetDefaultRecipient">Varsayılan Alıcı Takma Adı</label>
+                                        <input type="text" id="waSetDefaultRecipient" placeholder="admin">
+                                    </div>
+                                    <div class="wa-field">
+                                        <label for="waSetAdminPhone">Yönetici Telefonu (E.164)</label>
+                                        <input type="text" id="waSetAdminPhone" placeholder="905xxxxxxxxx">
+                                    </div>
+                                    <div class="wa-field">
+                                        <label for="waSetAlertGroup">Sunucu Uyarı Grup ID</label>
+                                        <input type="text" id="waSetAlertGroup" placeholder="120363xxxx@g.us">
+                                    </div>
+                                    <div class="wa-field">
+                                        <label for="waSetSession">WAHA Oturum Adı</label>
+                                        <input type="text" id="waSetSession" placeholder="default">
+                                    </div>
+                                    <div class="wa-field">
+                                        <label for="waSetServerName">Sunucu Adı (Mesajlarda)</label>
+                                        <input type="text" id="waSetServerName" placeholder="Yakup">
+                                    </div>
+                                    <div class="wa-field">
+                                        <label for="waSetDedup">Tekrar Koruma Süresi (sn)</label>
+                                        <input type="number" id="waSetDedup" min="0" max="86400">
+                                    </div>
+                                    <div class="wa-field">
+                                        <label for="waSetMaxRetries">Maks. Tekrar Deneme</label>
+                                        <input type="number" id="waSetMaxRetries" min="0" max="10">
+                                    </div>
+                                    <div class="wa-field">
+                                        <label for="waSetRateLimit">Dakikalık Mesaj Sınırı</label>
+                                        <input type="number" id="waSetRateLimit" min="1" max="300">
+                                    </div>
+                                    <div class="wa-field">
+                                        <label for="waSetMsgRetention">Mesaj Saklama Süresi (gün)</label>
+                                        <input type="number" id="waSetMsgRetention" min="1" max="365">
+                                    </div>
+                                    <div class="wa-field">
+                                        <label for="waSetLogRetention">Log Saklama Süresi (gün)</label>
+                                        <input type="number" id="waSetLogRetention" min="1" max="365">
+                                    </div>
+                                </div>
+                                <button type="submit" class="wa-btn wa-btn-primary"><i class="fas fa-save"></i> Ayarları Kaydet</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Alıcılar & Gruplar -->
+                    <div id="wa-tab-recipients" class="wa-tab-pane">
+                        <div class="wa-card">
+                            <h3><i class="fas fa-user-check"></i> İzin Verilen Alıcılar</h3>
+                            <form id="waRecipientForm" class="wa-inline-form">
+                                <div class="wa-field">
+                                    <label for="waRecAlias">Takma Ad</label>
+                                    <input type="text" id="waRecAlias" placeholder="admin" required>
+                                </div>
+                                <div class="wa-field">
+                                    <label for="waRecPhone">Telefon (Ülke Koduyla)</label>
+                                    <input type="text" id="waRecPhone" placeholder="905xxxxxxxxx" required>
+                                </div>
+                                <div class="wa-field">
+                                    <label for="waRecName">Görünen Ad</label>
+                                    <input type="text" id="waRecName" placeholder="Yönetici">
+                                </div>
+                                <label style="display:flex;align-items:center;gap:6px;color:#fff;font-size:0.86rem;padding-bottom:8px;">
+                                    <input type="checkbox" id="waRecEnabled" checked> Aktif
+                                </label>
+                                <button type="submit" class="wa-btn wa-btn-primary"><i class="fas fa-plus"></i> Kaydet</button>
+                            </form>
+                            <div class="wa-table-wrap">
+                                <table class="admin-table">
+                                    <thead><tr><th>Takma Ad</th><th>Telefon</th><th>Ad</th><th>Durum</th><th>İşlem</th></tr></thead>
+                                    <tbody id="waRecipientsBody"><tr><td colspan="5" style="text-align:center;">Yükleniyor...</td></tr></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="wa-card">
+                            <h3><i class="fas fa-users"></i> İzin Verilen Grup Takma Adları</h3>
+                            <form id="waGroupForm" class="wa-inline-form">
+                                <div class="wa-field">
+                                    <label for="waGrpAlias">Takma Ad</label>
+                                    <input type="text" id="waGrpAlias" placeholder="server_alerts" required>
+                                </div>
+                                <div class="wa-field">
+                                    <label for="waGrpId">WhatsApp Grup ID</label>
+                                    <input type="text" id="waGrpId" placeholder="120363xxxx@g.us" required>
+                                </div>
+                                <div class="wa-field">
+                                    <label for="waGrpName">Görünen Ad</label>
+                                    <input type="text" id="waGrpName" placeholder="Sunucu Uyarıları">
+                                </div>
+                                <label style="display:flex;align-items:center;gap:6px;color:#fff;font-size:0.86rem;padding-bottom:8px;">
+                                    <input type="checkbox" id="waGrpEnabled" checked> Aktif
+                                </label>
+                                <button type="submit" class="wa-btn wa-btn-primary"><i class="fas fa-plus"></i> Kaydet</button>
+                            </form>
+                            <div style="margin-bottom:14px;">
+                                <button type="button" class="wa-btn wa-btn-sm" id="waLoadWahaGroupsBtn"><i class="fas fa-download"></i> Bağlı Hesaptaki Grupları Listele</button>
+                            </div>
+                            <div id="waLiveGroupsWrap" style="margin-bottom:14px;"></div>
+                            <div class="wa-table-wrap">
+                                <table class="admin-table">
+                                    <thead><tr><th>Takma Ad</th><th>Grup ID</th><th>Ad</th><th>Durum</th><th>İşlem</th></tr></thead>
+                                    <tbody id="waGroupsBody"><tr><td colspan="5" style="text-align:center;">Yükleniyor...</td></tr></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Test Gönder -->
+                    <div id="wa-tab-test" class="wa-tab-pane">
+                        <div class="wa-card">
+                            <h3><i class="fas fa-paper-plane"></i> Test Mesajı / Bildirim Gönder</h3>
+                            <form id="waTestForm">
+                                <div class="wa-form-grid">
+                                    <div class="wa-field">
+                                        <label for="waTestMode">Gönderim Türü</label>
+                                        <select id="waTestMode">
+                                            <option value="notify">Standart Bildirim (/notify)</option>
+                                            <option value="direct">Doğrudan Mesaj (/send)</option>
+                                            <option value="group">Grup Mesajı (/send-group)</option>
+                                        </select>
+                                    </div>
+                                    <div class="wa-field">
+                                        <label for="waTestSource">Kaynak / Platform</label>
+                                        <select id="waTestSource">
+                                            <option value="WDI-PANEL">Who Dat Idols (WDI-PANEL)</option>
+                                            <option value="BLDIZI">BL Dizi (BLDIZI)</option>
+                                            <option value="ERP">ERP</option>
+                                            <option value="AI">AI</option>
+                                            <option value="MONITORING">MONITORING</option>
+                                        </select>
+                                    </div>
+                                    <div class="wa-field">
+                                        <label for="waTestTarget">Alıcı veya Grup Takma Adı</label>
+                                        <input type="text" id="waTestTarget" value="admin" placeholder="admin veya server_alerts">
+                                    </div>
+                                    <div class="wa-field">
+                                        <label for="waTestLevel">Seviye</label>
+                                        <select id="waTestLevel">
+                                            <option value="INFO">INFO</option>
+                                            <option value="DEBUG">DEBUG</option>
+                                            <option value="SUCCESS">SUCCESS</option>
+                                            <option value="WARNING">WARNING</option>
+                                            <option value="ERROR">ERROR</option>
+                                            <option value="CRITICAL">CRITICAL</option>
+                                            <option value="RECOVERY">RECOVERY</option>
+                                        </select>
+                                    </div>
+                                    <div class="wa-field">
+                                        <label for="waTestTitle">Başlık (Bildirim için)</label>
+                                        <input type="text" id="waTestTitle" value="Panel Test Bildirimi">
+                                    </div>
+                                </div>
+                                <div class="wa-field" style="margin-bottom:14px;">
+                                    <label for="waTestMessage">Mesaj</label>
+                                    <textarea id="waTestMessage" rows="3" placeholder="Test mesajınızı yazın..."></textarea>
+                                </div>
+                                <button type="submit" class="wa-btn wa-btn-primary"><i class="fas fa-paper-plane"></i> Kuyruğa Ekle</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Kuyruk & Geçmiş -->
+                    <div id="wa-tab-queue" class="wa-tab-pane">
+                        <div class="wa-card">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+                                <h3 style="margin:0;"><i class="fas fa-clock"></i> Aktif Kuyruk</h3>
+                                <button type="button" class="wa-btn wa-btn-sm" id="waRefreshQueueBtn"><i class="fas fa-sync-alt"></i> Yenile</button>
+                            </div>
+                            <div class="wa-table-wrap">
+                                <table class="admin-table">
+                                    <thead><tr><th>Kaynak</th><th>Hedef</th><th>Durum</th><th>Deneme</th><th>Sonraki Deneme</th><th>İşlem</th></tr></thead>
+                                    <tbody id="waQueueBody"><tr><td colspan="6" style="text-align:center;">Yükleniyor...</td></tr></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="wa-card">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+                                <h3 style="margin:0;"><i class="fas fa-history"></i> Gönderim Geçmişi</h3>
+                                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                    <select id="waHistorySourceFilter" style="background:rgba(15,23,42,0.8);border:1px solid rgba(255,255,255,0.15);color:#fff;border-radius:8px;padding:6px 10px;">
+                                        <option value="">Tüm Kaynaklar</option>
+                                        <option value="WDI-PANEL">WDI-PANEL</option>
+                                        <option value="BLDIZI">BLDIZI</option>
+                                        <option value="ERP">ERP</option>
+                                        <option value="AI">AI</option>
+                                        <option value="MONITORING">MONITORING</option>
+                                    </select>
+                                    <select id="waHistoryStatusFilter" style="background:rgba(15,23,42,0.8);border:1px solid rgba(255,255,255,0.15);color:#fff;border-radius:8px;padding:6px 10px;">
+                                        <option value="">Tüm Durumlar</option>
+                                        <option value="pending">pending</option>
+                                        <option value="processing">processing</option>
+                                        <option value="retrying">retrying</option>
+                                        <option value="accepted">accepted</option>
+                                        <option value="delivered">delivered</option>
+                                        <option value="failed">failed</option>
+                                        <option value="unknown">unknown</option>
+                                        <option value="cancelled">cancelled</option>
+                                    </select>
+                                    <select id="waHistoryLevelFilter" style="background:rgba(15,23,42,0.8);border:1px solid rgba(255,255,255,0.15);color:#fff;border-radius:8px;padding:6px 10px;">
+                                        <option value="">Tüm Seviyeler</option>
+                                        <option value="DEBUG">DEBUG</option>
+                                        <option value="INFO">INFO</option>
+                                        <option value="SUCCESS">SUCCESS</option>
+                                        <option value="WARNING">WARNING</option>
+                                        <option value="ERROR">ERROR</option>
+                                        <option value="CRITICAL">CRITICAL</option>
+                                        <option value="RECOVERY">RECOVERY</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="wa-table-wrap">
+                                <table class="admin-table">
+                                    <thead><tr><th>Tarih</th><th>Kaynak</th><th>Seviye</th><th>Hedef</th><th>Durum</th><th>Not / Hata</th><th>İşlem</th></tr></thead>
+                                    <tbody id="waHistoryBody"><tr><td colspan="7" style="text-align:center;">Yükleniyor...</td></tr></tbody>
+                                </table>
+                            </div>
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">
+                                <span id="waHistoryPageInfo" style="font-size:0.84rem;color:rgba(255,255,255,0.65);">-</span>
+                                <div style="display:flex;gap:8px;">
+                                    <button type="button" class="wa-btn wa-btn-sm" id="waHistPrevBtn">Önceki</button>
+                                    <button type="button" class="wa-btn wa-btn-sm" id="waHistNextBtn">Sonraki</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Denetim Kaydı -->
+                    <div id="wa-tab-audit" class="wa-tab-pane">
+                        <div class="wa-card">
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                                <h3 style="margin:0;"><i class="fas fa-shield-alt"></i> Yönetim Denetim Kayıtları</h3>
+                                <button type="button" class="wa-btn wa-btn-sm" id="waRefreshAuditBtn"><i class="fas fa-sync-alt"></i> Yenile</button>
+                            </div>
+                            <div class="wa-table-wrap">
+                                <table class="admin-table">
+                                    <thead><tr><th>Tarih</th><th>Aktör</th><th>İşlem</th><th>Hedef</th><th>Detay</th></tr></thead>
+                                    <tbody id="waAuditBody"><tr><td colspan="5" style="text-align:center;">Yükleniyor...</td></tr></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
         </main>
     </div>
 
@@ -3912,6 +4248,7 @@
     </div>
 
     <script src="/panel/js/panel.js?v=25"></script>
+    <script src="/panel/js/whatsappPanel.js?v=1"></script>
 </body>
 
 </html>

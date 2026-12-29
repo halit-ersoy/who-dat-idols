@@ -417,7 +417,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     'hero-section', 'ad-section', 'commercial-section', 'calendar-section', 'upcoming-section',
                     'view-management-section', 'comments-section', 'user-section',
                     'announcement-section', 'update-notes-section', 'feedback-section', 'content-requests-section',
-                    'security-violations-section', 'banned-ips-section', 'system-settings-section', 'performance-section'
+                    'security-violations-section', 'banned-ips-section', 'system-settings-section', 'performance-section',
+                    'whatsapp-section'
                 ];
                 translatorHiddenSections.forEach(section => {
                     const navLink = document.querySelector(`.nav-link[data-section="${section}"]`);
