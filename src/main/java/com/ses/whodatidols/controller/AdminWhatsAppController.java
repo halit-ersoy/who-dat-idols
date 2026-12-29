@@ -44,6 +44,7 @@ public class AdminWhatsAppController {
         this.serviceBaseUrl = serviceBaseUrl == null ? "http://127.0.0.1:8050" : serviceBaseUrl.replaceAll("/+$", "");
         this.adminApiKey = adminApiKey == null ? "" : adminApiKey.trim();
         this.httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(3))
                 .build();
         this.objectMapper = objectMapper;
