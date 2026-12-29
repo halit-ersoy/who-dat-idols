@@ -293,7 +293,8 @@ public class SeriesController {
         response.put("id", series.getId().toString());
         response.put("name", series.getName());
         response.put("title", series.getName());
-        response.put("summary", series.getSummary());
+        String summary = upcomingMetadataService.ensureTurkishAndPersistForSeries(series.getId(), series.getSummary());
+        response.put("summary", summary);
         response.put("category", series.getCategory());
         response.put("language", series.getLanguage());
         response.put("country", series.getCountry());

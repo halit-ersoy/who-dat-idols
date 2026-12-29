@@ -139,13 +139,14 @@ public class TranslationService {
             return false;
         }
 
-        String lower = text.toLowerCase();
+        String lower = " " + text.toLowerCase().replaceAll("[.,!?;:()\\[\\]\"']", " ") + " ";
         // Common English bio markers
         String[] englishMarkers = {
             " was born", " is an actor", " is a south korean", " is a japanese",
             " is a chinese", " known for", " best known for", " graduated from",
             " her career", " his career", " film debut", " appeared in",
-            " began his", " began her", " she has", " he has", " starred in"
+            " began his", " began her", " she has", " he has", " starred in",
+            " falls in love", " discovers that", " story of ", " follows the "
         };
 
         int englishScore = 0;
@@ -155,20 +156,50 @@ public class TranslationService {
             }
         }
 
+        String[] englishWords = {
+            " the ", " and ", " with ", " from ", " that ", " this ", " his ", " her ",
+            " their ", " who ", " when ", " after ", " before ", " into ", " about ",
+            " while ", " between ", " becomes ", " lives ", " meets ", " love ", " story "
+        };
+        int englishWordScore = 0;
+        for (String w : englishWords) {
+            if (lower.contains(w)) {
+                englishWordScore++;
+            }
+        }
+
+        String[] turkishWords = {
+            " ve ", " bir ", " için ", " ile ", " bu ", " olan ", " olarak ", " ama ",
+            " gibi ", " kendi ", " kadar ", " sonra ", " önce ", " ancak ", " arasında ",
+            " karşı ", " olur ", " eder ", " başlar ", " anlatılır ", " konu ", " genç "
+        };
+        int turkishWordScore = 0;
+        for (String w : turkishWords) {
+            if (lower.contains(w)) {
+                turkishWordScore++;
+            }
+        }
+
         // Distinct Turkish characters: ç, ğ, ı, ö, ş, ü
         long turkishCharCount = text.chars()
                 .filter(ch -> ch == 'ç' || ch == 'ğ' || ch == 'ı' || ch == 'ö' || ch == 'ş' || ch == 'ü' ||
                               ch == 'Ç' || ch == 'Ğ' || ch == 'İ' || ch == 'Ö' || ch == 'Ş' || ch == 'Ü')
                 .count();
 
-        // If English markers found and very few Turkish characters, it's not Turkish
+        // If English markers/stopwords clearly dominate, it's not Turkish
         if (englishScore >= 2 && turkishCharCount < 3) {
             return false;
         }
         if (englishScore >= 1 && turkishCharCount == 0) {
             return false;
         }
+        if (englishWordScore >= 3 && turkishWordScore == 0) {
+            return false;
+        }
+        if (englishWordScore >= 2 && turkishWordScore == 0 && turkishCharCount < 3) {
+            return false;
+        }
 
-        return turkishCharCount >= 3;
+        return turkishCharCount >= 3 || (turkishWordScore >= 2 && englishWordScore <= 1);
     }
 }
