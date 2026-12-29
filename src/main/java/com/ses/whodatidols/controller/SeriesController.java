@@ -1,7 +1,5 @@
 package com.ses.whodatidols.controller;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ses.whodatidols.model.CastMemberDto;
 import com.ses.whodatidols.model.Episode;
 import com.ses.whodatidols.model.Series;
@@ -9,6 +7,7 @@ import com.ses.whodatidols.repository.ActorRepository;
 import com.ses.whodatidols.repository.SeriesRepository;
 import com.ses.whodatidols.service.CastSyncService;
 import com.ses.whodatidols.service.SeriesService;
+import com.ses.whodatidols.service.UpcomingMetadataService;
 import com.ses.whodatidols.viewmodel.EpisodeViewModel;
 import com.ses.whodatidols.viewmodel.PageResponse;
 import com.ses.whodatidols.viewmodel.VideoViewModel;
@@ -22,21 +21,24 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping({ "/api/series", "/api/soapoperas" }) // Added alias for compatibility
+@SuppressWarnings({"SqlResolve", "SqlNoDataSourceInspection"})
 public class SeriesController {
     private final SeriesRepository seriesRepository;
     private final SeriesService seriesService;
     private final ActorRepository actorRepository;
     private final CastSyncService castSyncService;
+    private final UpcomingMetadataService upcomingMetadataService;
     private final JdbcTemplate jdbcTemplate;
-    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public SeriesController(SeriesRepository seriesRepository, SeriesService seriesService,
                             ActorRepository actorRepository, CastSyncService castSyncService,
+                            UpcomingMetadataService upcomingMetadataService,
                             JdbcTemplate jdbcTemplate) {
         this.seriesRepository = seriesRepository;
         this.seriesService = seriesService;
         this.actorRepository = actorRepository;
         this.castSyncService = castSyncService;
+        this.upcomingMetadataService = upcomingMetadataService;
         this.jdbcTemplate = jdbcTemplate;
     }
 
@@ -230,19 +232,21 @@ public class SeriesController {
                     if (series == null) {
                         String upcomingIdStr = u.get("ID") != null ? u.get("ID").toString() : "";
                         String uSummary = u.get("Summary") != null ? u.get("Summary").toString() : null;
-                        if (uSummary == null || uSummary.isBlank()) {
-                            uSummary = "Bu yapım çok yakında Who Dat Idols platformunda yayınlanacaktır. Yayın tarihini ve geri sayımı takip edebilirsiniz.";
-                        }
                         String uGenre = u.get("Genre") != null ? u.get("Genre").toString() : null;
                         String uCats = u.get("Categories") != null ? u.get("Categories").toString() : null;
-                        List<CastMemberDto> uCast = Collections.emptyList();
-                        if (u.get("CastData") != null) {
-                            try {
-                                String cdStr = u.get("CastData").toString();
-                                if (!cdStr.isBlank()) {
-                                    uCast = objectMapper.readValue(cdStr, new TypeReference<List<CastMemberDto>>() {});
-                                }
-                            } catch (Exception ignored) {}
+                        String uCountry = u.get("Country") != null ? u.get("Country").toString() : null;
+                        String uLanguage = u.get("Language") != null ? u.get("Language").toString() : null;
+                        List<CastMemberDto> uCast = upcomingMetadataService.parseCastData(u.get("CastData"));
+
+                        UpcomingMetadataService.UpcomingMetadata enriched = upcomingMetadataService.enrichAndPersist(
+                                upcomingIdStr, uTitle, false, uSummary, u.get("ReleaseYear"), uCountry, uLanguage, uCast);
+                        uSummary = enriched.summary();
+                        uCountry = enriched.country();
+                        uLanguage = enriched.language();
+                        uCast = enriched.cast();
+
+                        if (uSummary == null || uSummary.isBlank()) {
+                            uSummary = "Bu yapım çok yakında Who Dat Idols platformunda yayınlanacaktır. Yayın tarihini ve geri sayımı takip edebilirsiniz.";
                         }
                         String uSlug = u.get("Slug") != null && !u.get("Slug").toString().isBlank() ? u.get("Slug").toString() : upcomingIdStr;
                         Object dtObj = u.get("Datetime") != null ? u.get("Datetime") : u.get("datetime");
@@ -253,8 +257,8 @@ public class SeriesController {
                         response.put("title", uTitle);
                         response.put("summary", uSummary);
                         response.put("category", (uCats != null && !uCats.isBlank()) ? uCats : (uGenre != null ? uGenre : "Dizi"));
-                        response.put("language", u.get("Language"));
-                        response.put("country", u.get("Country"));
+                        response.put("language", uLanguage);
+                        response.put("country", uCountry);
                         response.put("seriesType", (uGenre != null && !uGenre.isBlank() && !uGenre.equalsIgnoreCase("Normal")) ? uGenre : "Dizi");
                         response.put("finalStatus", 0);
                         response.put("slug", uSlug);
@@ -304,9 +308,9 @@ public class SeriesController {
         response.put("cast", cast != null ? cast : Collections.emptyList());
 
         if (episodes != null && !episodes.isEmpty()) {
-            EpisodeViewModel firstEp = episodes.get(0);
+            EpisodeViewModel firstEp = episodes.getFirst();
             response.put("firstEpisodeUrl", (firstEp.getSlug() != null && !firstEp.getSlug().isBlank()) ? "/" + firstEp.getSlug() : "/" + firstEp.getId());
-            EpisodeViewModel lastEp = episodes.get(episodes.size() - 1);
+            EpisodeViewModel lastEp = episodes.getLast();
             response.put("lastEpisodeUrl", (lastEp.getSlug() != null && !lastEp.getSlug().isBlank()) ? "/" + lastEp.getSlug() : "/" + lastEp.getId());
         }
 

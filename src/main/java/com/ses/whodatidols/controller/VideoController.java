@@ -3,8 +3,7 @@ package com.ses.whodatidols.controller;
 import com.ses.whodatidols.model.CastMemberDto;
 import com.ses.whodatidols.repository.ActorRepository;
 import com.ses.whodatidols.service.CastSyncService;
-import com.ses.whodatidols.service.TmdbService;
-import com.ses.whodatidols.service.TvMazeService;
+import com.ses.whodatidols.service.UpcomingMetadataService;
 import java.util.Collections;
 
 import com.ses.whodatidols.service.TranscodingService;
@@ -41,17 +40,15 @@ public class VideoController {
     private final AdRepository adRepository;
     private final ActorRepository actorRepository;
     private final CastSyncService castSyncService;
-    private final TmdbService tmdbService;
-    private final TvMazeService tvMazeService;
+    private final UpcomingMetadataService upcomingMetadataService;
     private final SystemSettingRepository systemSettingRepository;
     private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
-    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
 
     public VideoController(VideoService videoService, TranscodingService transcodingService,
             MovieRepository movieRepository, SeriesRepository seriesRepository,
             ContentRepository contentRepository, AdRepository adRepository,
             ActorRepository actorRepository, CastSyncService castSyncService,
-            TmdbService tmdbService, TvMazeService tvMazeService,
+            UpcomingMetadataService upcomingMetadataService,
             SystemSettingRepository systemSettingRepository,
             org.springframework.jdbc.core.JdbcTemplate jdbcTemplate) {
         this.videoService = videoService;
@@ -62,8 +59,7 @@ public class VideoController {
         this.adRepository = adRepository;
         this.actorRepository = actorRepository;
         this.castSyncService = castSyncService;
-        this.tmdbService = tmdbService;
-        this.tvMazeService = tvMazeService;
+        this.upcomingMetadataService = upcomingMetadataService;
         this.systemSettingRepository = systemSettingRepository;
         this.jdbcTemplate = jdbcTemplate;
     }
@@ -259,12 +255,7 @@ public class VideoController {
 
                 // If CastData column exists in Upcoming table, try parsing it
                 if (u.containsKey("CastData") && u.get("CastData") != null) {
-                    try {
-                        String cdStr = u.get("CastData").toString();
-                        if (!cdStr.isBlank()) {
-                            cast = objectMapper.readValue(cdStr, new com.fasterxml.jackson.core.type.TypeReference<List<CastMemberDto>>() {});
-                        }
-                    } catch (Exception ignored) {}
+                    cast = upcomingMetadataService.parseCastData(u.get("CastData"));
                 }
 
                 Series linkedSeries = null;
@@ -339,99 +330,14 @@ public class VideoController {
                     }
                 }
 
-                // If plot or cast is still missing/placeholder, do on-the-fly fetch from TMDB or TVMaze!
-                if ((plot == null || plot.isBlank() || plot.contains("Bu yapım çok yakında") || cast == null || cast.isEmpty()) && title != null && !title.isBlank()) {
-                    try {
-                        String searchType = isMovie ? "movie" : "tv";
-                        List<Map<String, Object>> tmdbResults = tmdbService.search(title, searchType);
-                        if (tmdbResults != null && !tmdbResults.isEmpty()) {
-                            Map<String, Object> first = tmdbResults.get(0);
-                            if (plot == null || plot.isBlank() || plot.contains("Bu yapım çok yakında")) {
-                                String overview = (String) first.get("overview");
-                                if (overview != null && !overview.isBlank()) {
-                                    plot = overview;
-                                }
-                            }
-                            if (year == null) {
-                                String d = (String) first.get(isMovie ? "release_date" : "first_air_date");
-                                if (d != null && d.length() >= 4) {
-                                    year = d.substring(0, 4);
-                                }
-                            }
-                            if (country == null || country.isBlank()) {
-                                @SuppressWarnings("unchecked")
-                                List<String> oc = (List<String>) first.get("origin_country");
-                                if (oc != null && !oc.isEmpty()) {
-                                    country = oc.get(0);
-                                }
-                            }
-                            if (language == null || language.isBlank()) {
-                                language = (String) first.get("original_language");
-                            }
-                            if (cast == null || cast.isEmpty()) {
-                                Object tmdbIdObj = first.get("id");
-                                if (tmdbIdObj instanceof Number) {
-                                    int tmdbId = ((Number) tmdbIdObj).intValue();
-                                    List<CastMemberDto> fetchedCast = tmdbService.getCast(tmdbId, searchType);
-                                    if (fetchedCast != null && !fetchedCast.isEmpty()) {
-                                        cast = fetchedCast;
-                                    }
-                                }
-                            }
-                        }
-
-                        // Try TVMaze fallback if still missing
-                        if ((plot == null || plot.isBlank() || plot.contains("Bu yapım çok yakında") || cast == null || cast.isEmpty()) && !isMovie) {
-                            List<Map<String, Object>> tvmazeResults = tvMazeService.searchSeries(title);
-                            if (tvmazeResults != null && !tvmazeResults.isEmpty()) {
-                                Map<String, Object> first = tvmazeResults.get(0);
-                                @SuppressWarnings("unchecked")
-                                Map<String, Object> show = first.containsKey("show") ? (Map<String, Object>) first.get("show") : first;
-                                if (plot == null || plot.isBlank() || plot.contains("Bu yapım çok yakında")) {
-                                    String sSummary = (String) show.get("summary");
-                                    if (sSummary != null && !sSummary.isBlank()) {
-                                        plot = sSummary.replaceAll("<[^>]*>", "").trim();
-                                    }
-                                }
-                                if (cast == null || cast.isEmpty()) {
-                                    Object tvmazeIdObj = show.get("id");
-                                    if (tvmazeIdObj instanceof Number) {
-                                        int tvmazeId = ((Number) tvmazeIdObj).intValue();
-                                        List<CastMemberDto> fetchedCast = tvMazeService.getShowCast(tvmazeId);
-                                        if (fetchedCast != null && !fetchedCast.isEmpty()) {
-                                            cast = fetchedCast;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Background persist so future loads are instant
-                        if (plot != null || (cast != null && !cast.isEmpty())) {
-                            final String pToSave = (plot != null && !plot.contains("Bu yapım çok yakında")) ? plot : null;
-                            final List<CastMemberDto> cToSave = cast;
-                            final String idToSave = upcomingIdStr;
-                            java.util.concurrent.CompletableFuture.runAsync(() -> {
-                                try {
-                                    String cJson = (cToSave != null && !cToSave.isEmpty()) ?
-                                            objectMapper.writeValueAsString(cToSave) : null;
-                                    if (pToSave != null && cJson != null) {
-                                        jdbcTemplate.update("UPDATE Upcoming SET Summary = COALESCE(Summary, ?), CastData = COALESCE(CastData, ?) WHERE ID = ?",
-                                                pToSave, cJson, UUID.fromString(idToSave));
-                                    } else if (pToSave != null) {
-                                        jdbcTemplate.update("UPDATE Upcoming SET Summary = COALESCE(Summary, ?) WHERE ID = ?",
-                                                pToSave, UUID.fromString(idToSave));
-                                    } else if (cJson != null) {
-                                        jdbcTemplate.update("UPDATE Upcoming SET CastData = COALESCE(CastData, ?) WHERE ID = ?",
-                                                cJson, UUID.fromString(idToSave));
-                                    }
-                                } catch (Exception ignored) {}
-                            });
-                        }
-                    } catch (Exception e) {
-                        System.err.println("Upcoming metadata on-the-fly fetch error: " + e.getMessage());
-                    }
-                }
+                // If plot or cast is still missing/placeholder, do on-the-fly fetch from TMDB or TVMaze and persist asynchronously
+                UpcomingMetadataService.UpcomingMetadata enriched = upcomingMetadataService.enrichAndPersist(
+                        upcomingIdStr, title, isMovie, plot, year, country, language, cast);
+                plot = enriched.summary();
+                year = enriched.year();
+                country = enriched.country();
+                language = enriched.language();
+                cast = enriched.cast();
 
                 if (plot == null || plot.isBlank()) {
                     plot = "Bu yapım çok yakında Who Dat Idols platformunda yayınlanacaktır. Yayın tarihini ve geri sayımı takip edebilirsiniz.";
