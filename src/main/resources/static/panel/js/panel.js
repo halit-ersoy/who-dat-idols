@@ -1960,21 +1960,30 @@ document.addEventListener('DOMContentLoaded', function () {
                 tbody.innerHTML = '';
                 movies.forEach(movie => {
                     const tr = document.createElement('tr');
+                    const safeId = escapeHtml(movie.id || '');
+                    const safeName = escapeHtml(movie.name || '');
+                    const safeCat = escapeHtml(movie.category || '');
+                    const safeType = escapeHtml(movie.movieType || 'BL');
                     tr.innerHTML = `
-                        <td><input type="checkbox" class="movie-checkbox" value="${movie.id}" onchange="toggleMovieSelection('${movie.id}', this.checked)"></td>
+                        <td><input type="checkbox" class="movie-checkbox" value="${safeId}"></td>
                         <td style="font-weight: 600;" class="movie-name-cell">
-                            ${movie.name} ${(movie.movieType === 'BL' || movie.movieType === 'GL' || movie.bl || movie.isBl) ? `<span class="badge" style="background: rgba(233, 30, 99, 0.2); color: #ff4081; border: 1px solid rgba(233, 30, 99, 0.4); font-size: 10px; padding: 2px 6px; border-radius: 4px; margin-left: 6px;">${movie.movieType || 'BL'}</span>` : ''}
+                            ${safeName} ${(movie.movieType === 'BL' || movie.movieType === 'GL' || movie.bl || movie.isBl) ? `<span class="badge" style="background: rgba(233, 30, 99, 0.2); color: #ff4081; border: 1px solid rgba(233, 30, 99, 0.4); font-size: 10px; padding: 2px 6px; border-radius: 4px; margin-left: 6px;">${safeType}</span>` : ''}
                         </td>
-                        <td>${movie.releaseYear}</td>
-                        <td style="color: var(--text-dim);">${movie.category}</td>
+                        <td>${escapeHtml(movie.releaseYear ?? '')}</td>
+                        <td style="color: var(--text-dim);">${safeCat}</td>
                         <td>
-                            <button class="btn btn-sm toggle-btn ${movie.hidden ? 'btn-success' : 'btn-secondary'}" onclick='toggleMovieHidden("${movie.id}", ${movie.hidden}, this)'>
+                            <button type="button" class="btn btn-sm toggle-btn ${movie.hidden ? 'btn-success' : 'btn-secondary'}">
                                 <i class="fas ${movie.hidden ? 'fa-eye' : 'fa-eye-slash'}"></i> <span>${movie.hidden ? 'GÖSTER' : 'GİZLE'}</span>
                             </button>
-                            <button class="btn btn-sm btn-edit" onclick='editMovie(${JSON.stringify(movie).replace(/'/g, "&#39;")}, event)'><i class="fas fa-edit"></i> DÜZENLE</button>
-                            <button class="btn btn-sm btn-danger" onclick='deleteMovie("${movie.id}", "${movie.name.replace(/'/g, "\\'")}")'><i class="fas fa-trash"></i> SİL</button>
+                            <button type="button" class="btn btn-sm btn-edit"><i class="fas fa-edit"></i> DÜZENLE</button>
+                            <button type="button" class="btn btn-sm btn-danger"><i class="fas fa-trash"></i> SİL</button>
                         </td>
                     `;
+                    tr.querySelector('.movie-checkbox')?.addEventListener('change', (e) => toggleMovieSelection(movie.id, e.target.checked));
+                    const toggleBtn = tr.querySelector('.toggle-btn');
+                    toggleBtn?.addEventListener('click', () => toggleMovieHidden(movie.id, movie.hidden, toggleBtn));
+                    tr.querySelector('.btn-edit')?.addEventListener('click', (e) => editMovie(movie, e));
+                    tr.querySelector('.btn-danger')?.addEventListener('click', () => deleteMovie(movie.id, movie.name || ''));
                     tbody.appendChild(tr);
                 });
                 if (window.applyArchiveFilters) window.applyArchiveFilters();
@@ -1992,11 +2001,11 @@ document.addEventListener('DOMContentLoaded', function () {
             window.open(url.toString(), '_blank');
             return;
         }
-        movieIdInput.value = movie.id;
-        document.getElementById('movieName').value = movie.name;
-        document.getElementById('movieCategory').value = movie.category;
-        document.getElementById('movieSummary').value = movie.summary;
-        document.getElementById('movieYear').value = movie.releaseYear;
+        movieIdInput.value = movie.id || '';
+        document.getElementById('movieName').value = movie.name || '';
+        document.getElementById('movieCategory').value = movie.category || '';
+        document.getElementById('movieSummary').value = movie.summary || '';
+        document.getElementById('movieYear').value = movie.releaseYear ?? '';
 
         // isAdult
         const isAdultCheckbox = document.getElementById('movieIsAdult');
@@ -2243,7 +2252,10 @@ document.addEventListener('DOMContentLoaded', function () {
             }).catch(err => {
                 console.error("Update Series Error:", err);
                 alert("Hata: " + err.message);
-            }).finally(() => { seriesSubmitBtn.disabled = false; });
+            }).finally(() => {
+                seriesSubmitBtn.disabled = false;
+                seriesSubmitBtn.innerHTML = '<i class="fas fa-save"></i> DİZİ BİLGİSİNİ GÜNCELLE';
+            });
             return;
         }
 
@@ -2599,15 +2611,19 @@ document.addEventListener('DOMContentLoaded', function () {
                     const groupDiv = document.createElement('div');
                     groupDiv.className = 'series-group';
 
+                    const safeSeriesId = escapeHtml(series.id || '');
+                    const safeSeriesName = escapeHtml(series.name || '');
+                    const safeSeriesCat = escapeHtml(series.category || 'Genel');
+                    const safeSeriesLang = escapeHtml(series.language || '-');
                     groupDiv.innerHTML = `
                         <div class="series-header" onclick="toggleAccordion(this)">
                             <div class="series-info" style="display: flex; align-items: center; gap: 15px;">
-                                <input type="checkbox" class="series-checkbox" value="${series.id}" onclick="event.stopPropagation(); toggleSeriesSelection('${series.id}', this.checked)">
+                                <input type="checkbox" class="series-checkbox" value="${safeSeriesId}">
                                 <div class="series-title-wrapper">
-                                    <h3>${series.name}</h3>
+                                    <h3>${safeSeriesName}</h3>
                                     <div class="series-meta-info">
-                                        <span class="meta-item"><i class="fas fa-tags"></i> ${series.category || 'Genel'}</span>
-                                        <span class="meta-item"><i class="fas fa-globe"></i> ${series.language || '-'}</span>
+                                        <span class="meta-item"><i class="fas fa-tags"></i> ${safeSeriesCat}</span>
+                                        <span class="meta-item"><i class="fas fa-globe"></i> ${safeSeriesLang}</span>
                                         <span class="meta-item"><i class="fas fa-video"></i> ${episodeCount} Bölüm</span>
                                         ${series.finalStatus === 1 ? '<span class="meta-item" style="color:#ffc107; font-weight:bold;"><i class="fas fa-check-circle"></i> FİNAL</span>' : ''}
                                         ${series.finalStatus === 2 ? '<span class="meta-item" style="color:var(--primary-color); font-weight:bold;"><i class="fas fa-play-circle"></i> SEZON FİNALİ</span>' : ''}
@@ -2615,20 +2631,29 @@ document.addEventListener('DOMContentLoaded', function () {
                                 </div>
                             </div>
                             <div class="series-actions" onclick="event.stopPropagation()">
-                                <button class="btn btn-sm btn-bulk-season" onclick='openBulkForSeries("${series.id}", "${(series.name || "").replace(/'/g, "&#39;")}", event)' title="Toplu Sezon/Bölüm Ekle">
+                                <button type="button" class="btn btn-sm btn-bulk-season" title="Toplu Sezon/Bölüm Ekle">
                                     <i class="fas fa-plus"></i> BÖLÜM EKLE
                                 </button>
-                                <button class="btn btn-sm toggle-btn ${series.hidden ? 'btn-success' : 'btn-secondary'}" onclick='toggleSeriesHidden("${series.id}", ${series.hidden}, this)'>
+                                <button type="button" class="btn btn-sm toggle-btn ${series.hidden ? 'btn-success' : 'btn-secondary'}">
                                     <i class="fas ${series.hidden ? 'fa-eye' : 'fa-eye-slash'}"></i> <span>${series.hidden ? 'GÖSTER' : 'GİZLE'}</span>
                                 </button>
-                                <button class="btn btn-sm btn-edit" onclick='editSeriesMetadata(${JSON.stringify(series).replace(/'/g, "&#39;")}, event)'><i class="fas fa-edit"></i> DÜZENLE</button>
-                                <button class="btn btn-sm btn-danger" onclick='deleteSeriesByName("${series.name}")'><i class="fas fa-trash"></i> SİL</button>
+                                <button type="button" class="btn btn-sm btn-edit"><i class="fas fa-edit"></i> DÜZENLE</button>
+                                <button type="button" class="btn btn-sm btn-danger"><i class="fas fa-trash"></i> SİL</button>
                             </div>
                         </div>
                         <div class="episodes-list">
                             <div style="padding:15px; color:#666;"><i class="fas fa-spinner fa-spin"></i> Tıklayarak bölümleri yükleyin...</div>
                         </div>
                     `;
+                    groupDiv.querySelector('.series-checkbox')?.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        toggleSeriesSelection(series.id, e.target.checked);
+                    });
+                    groupDiv.querySelector('.btn-bulk-season')?.addEventListener('click', (e) => openBulkForSeries(series.id, series.name || '', e));
+                    const sToggleBtn = groupDiv.querySelector('.toggle-btn');
+                    sToggleBtn?.addEventListener('click', () => toggleSeriesHidden(series.id, series.hidden, sToggleBtn));
+                    groupDiv.querySelector('.btn-edit')?.addEventListener('click', (e) => editSeriesMetadata(series, e));
+                    groupDiv.querySelector('.btn-danger')?.addEventListener('click', () => deleteSeriesByName(series.name || ''));
                     container.appendChild(groupDiv);
                 });
                 if (window.applyArchiveFilters) window.applyArchiveFilters();
@@ -3376,21 +3401,30 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (episodes.length === 0) {
                         panel.innerHTML = '<div style="padding:15px; color:#666;">Bölüm bulunamadı.</div>';
                     } else {
-                        panel.innerHTML = episodes.map(ep => `
-                            <div class="episode-item">
+                        panel.innerHTML = '';
+                        episodes.forEach(ep => {
+                            const itemDiv = document.createElement('div');
+                            itemDiv.className = 'episode-item';
+                            itemDiv.innerHTML = `
                                 <div class="episode-title">
-                                    <strong>Sezon ${ep.seasonNumber || ep.season || '-'} - Bölüm ${ep.episodeNumber || ep.episode || '-'}</strong>
+                                    <strong>Sezon ${escapeHtml(ep.seasonNumber || ep.season || '-')} - Bölüm ${escapeHtml(ep.episodeNumber || ep.episode || '-')}</strong>
                                 </div>
                                 <div class="episode-actions">
-                                    <button class="btn btn-sm toggle-btn ${ep.hidden ? 'btn-success' : 'btn-secondary'}" onclick='window.toggleEpisodeHidden("${ep.id}", ${ep.hidden}, "${seriesId}", this)'>
+                                    <button type="button" class="btn btn-sm toggle-btn ${ep.hidden ? 'btn-success' : 'btn-secondary'}">
                                         <i class="fas ${ep.hidden ? 'fa-eye' : 'fa-eye-slash'}"></i> <span>${ep.hidden ? 'GÖSTER' : 'GİZLE'}</span>
                                     </button>
-                                    <button class="btn btn-sm btn-edit" onclick='editEpisode(${JSON.stringify(ep).replace(/'/g, "&#39;")}, event, "${seriesId}", "${seriesTitle.replace(/'/g, "\\'")}", ${seriesFinalStatus})'><i class="fas fa-edit"></i> DÜZENLE</button>
-                                    <button class="btn btn-sm btn-edit" style="background:#6c757d;" onclick='preloadEpisodeForm(${JSON.stringify(ep).replace(/'/g, "&#39;")})'><i class="fas fa-copy"></i> KOPYALA</button>
-                                    <button class="btn btn-sm btn-danger" onclick='deleteEpisode("${ep.id}")'><i class="fas fa-trash"></i> SİL</button>
+                                    <button type="button" class="btn btn-sm btn-edit ep-edit-btn"><i class="fas fa-edit"></i> DÜZENLE</button>
+                                    <button type="button" class="btn btn-sm btn-edit ep-copy-btn" style="background:#6c757d;"><i class="fas fa-copy"></i> KOPYALA</button>
+                                    <button type="button" class="btn btn-sm btn-danger"><i class="fas fa-trash"></i> SİL</button>
                                 </div>
-                            </div>
-                        `).join('');
+                            `;
+                            const epToggleBtn = itemDiv.querySelector('.toggle-btn');
+                            epToggleBtn?.addEventListener('click', () => window.toggleEpisodeHidden(ep.id, ep.hidden, seriesId, epToggleBtn));
+                            itemDiv.querySelector('.ep-edit-btn')?.addEventListener('click', (e) => editEpisode(ep, e, seriesId, seriesTitle, seriesFinalStatus));
+                            itemDiv.querySelector('.ep-copy-btn')?.addEventListener('click', () => preloadEpisodeForm(ep));
+                            itemDiv.querySelector('.btn-danger')?.addEventListener('click', () => deleteEpisode(ep.id));
+                            panel.appendChild(itemDiv);
+                        });
                     }
                     panel.style.maxHeight = panel.scrollHeight + "px";
                 })
@@ -3412,10 +3446,10 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
         resetSeriesForm();
-        seriesIdInput.value = series.id;
-        document.getElementById('seriesName').value = series.name;
-        document.getElementById('seriesCategory').value = series.category;
-        document.getElementById('seriesSummary').value = series.summary || series.content || series._content;
+        seriesIdInput.value = series.id || '';
+        document.getElementById('seriesName').value = series.name || '';
+        document.getElementById('seriesCategory').value = series.category || '';
+        document.getElementById('seriesSummary').value = series.summary || series.content || series._content || '';
 
         // Country population
         document.getElementById('seriesCountry').value = series.country || 'kr';
@@ -4553,11 +4587,13 @@ document.addEventListener('DOMContentLoaded', function () {
                         <td>${new Date(item.datetime).toLocaleString('tr-TR')}</td>
                         <td>
                             <div style="display: flex; gap: 6px; align-items: center;">
-                                <button class="btn btn-sm btn-success" onclick='publishUpcoming(${JSON.stringify(item).replace(/'/g, "&#39;")})'><i class="fas fa-upload"></i> YAYINLA</button>
-                                <button class="btn btn-sm btn-danger" onclick='deleteUpcoming("${item.upcomingId}")'><i class="fas fa-trash"></i> SİL</button>
+                                <button type="button" class="btn btn-sm btn-success up-publish-btn"><i class="fas fa-upload"></i> YAYINLA</button>
+                                <button type="button" class="btn btn-sm btn-danger up-delete-btn"><i class="fas fa-trash"></i> SİL</button>
                             </div>
                         </td>
                     `;
+                    tr.querySelector('.up-publish-btn')?.addEventListener('click', () => publishUpcoming(item));
+                    tr.querySelector('.up-delete-btn')?.addEventListener('click', () => deleteUpcoming(item.upcomingId));
                     tbody.appendChild(tr);
                 });
             });
@@ -5964,11 +6000,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (data.type === 'episode' || data.type === 'SoapOpera') {
                     const epObj = {
                         id: episodeEditId,
+                        seriesId: data.seriesId || '',
                         season: data.season,
                         episode: data.episode,
                         name: data.title
                     };
-                    window.editEpisode(epObj);
+                    window.editEpisode(epObj, null, data.seriesId || '', data.seriesName || data.title || '');
                 }
             })
             .catch(err => console.error("Direct episode edit error:", err));
