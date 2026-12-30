@@ -3797,6 +3797,41 @@ public class AdminController {
     }
 
 
+    @GetMapping("/comment-moderation/search-targets")
+    public ResponseEntity<List<Map<String, Object>>> searchReassignTargets(
+            @RequestParam(value = "q", defaultValue = "") String q,
+            @RequestParam(value = "type", defaultValue = "all") String type) {
+        try {
+            String term = q == null ? "" : q.trim();
+            String like = "%" + term + "%";
+            String t = type == null ? "all" : type.trim().toLowerCase();
+            List<Map<String, Object>> results = new java.util.ArrayList<>();
+
+            if ("all".equals(t) || "series".equals(t)) {
+                String sql = term.isEmpty()
+                        ? "SELECT TOP 15 CAST(ID AS VARCHAR(36)) AS id, 'series' AS type, Name AS title, COALESCE(CAST(Language AS NVARCHAR(50)), N'') AS subtitle FROM Series ORDER BY UploadDate DESC"
+                        : "SELECT TOP 15 CAST(ID AS VARCHAR(36)) AS id, 'series' AS type, Name AS title, COALESCE(CAST(Language AS NVARCHAR(50)), N'') AS subtitle FROM Series WHERE Name LIKE ? OR Slug LIKE ? ORDER BY Name ASC";
+                results.addAll(term.isEmpty() ? jdbcTemplate.queryForList(sql) : jdbcTemplate.queryForList(sql, like, like));
+            }
+            if ("all".equals(t) || "movie".equals(t)) {
+                String sql = term.isEmpty()
+                        ? "SELECT TOP 15 CAST(ID AS VARCHAR(36)) AS id, 'movie' AS type, Name AS title, COALESCE(CAST(ReleaseYear AS NVARCHAR(10)), N'') AS subtitle FROM Movie ORDER BY UploadDate DESC"
+                        : "SELECT TOP 15 CAST(ID AS VARCHAR(36)) AS id, 'movie' AS type, Name AS title, COALESCE(CAST(ReleaseYear AS NVARCHAR(10)), N'') AS subtitle FROM Movie WHERE Name LIKE ? OR Slug LIKE ? ORDER BY Name ASC";
+                results.addAll(term.isEmpty() ? jdbcTemplate.queryForList(sql) : jdbcTemplate.queryForList(sql, like, like));
+            }
+            if ("all".equals(t) || "episode".equals(t)) {
+                String sql = term.isEmpty()
+                        ? "SELECT TOP 15 CAST(e.ID AS VARCHAR(36)) AS id, 'episode' AS type, COALESCE(s.Name, e.name, N'Bölüm') + N' • S' + CAST(e.SeasonNumber AS NVARCHAR(10)) + N'E' + CAST(e.EpisodeNumber AS NVARCHAR(10)) AS title, N'Bölüm' AS subtitle FROM Episode e LEFT JOIN Series s ON s.ID = e.SeriesId ORDER BY e.UploadDate DESC"
+                        : "SELECT TOP 20 CAST(e.ID AS VARCHAR(36)) AS id, 'episode' AS type, COALESCE(s.Name, e.name, N'Bölüm') + N' • S' + CAST(e.SeasonNumber AS NVARCHAR(10)) + N'E' + CAST(e.EpisodeNumber AS NVARCHAR(10)) AS title, N'Bölüm' AS subtitle FROM Episode e LEFT JOIN Series s ON s.ID = e.SeriesId WHERE s.Name LIKE ? OR e.name LIKE ? OR e.Slug LIKE ? ORDER BY s.Name ASC, e.SeasonNumber ASC, e.EpisodeNumber ASC";
+                results.addAll(term.isEmpty() ? jdbcTemplate.queryForList(sql) : jdbcTemplate.queryForList(sql, like, like, like));
+            }
+            return ResponseEntity.ok(results);
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(List.of());
+        }
+    }
+
+
     @DeleteMapping("/comment-moderation/orphan-group")
     public ResponseEntity<Map<String, Object>> deleteOrphanCommentGroup(
             @RequestParam("contentId") UUID contentId) {

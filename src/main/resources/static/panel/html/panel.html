@@ -4280,7 +4280,32 @@
         </div>
     </div>
 
-    <script src="/panel/js/panel.js?v=28"></script>
+    <!-- Yetim Yorum İçerik Eşleştirme Modalı -->
+    <div id="reassignCommentModal" class="modal" style="display:none; z-index: 10050;">
+        <div class="modal-content" style="max-width: 620px; border-radius: 16px; border: 1px solid rgba(var(--primary-rgb), 0.3); box-shadow: 0 20px 60px rgba(0,0,0,0.65);">
+            <div class="modal-header" style="border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 14px; margin-bottom: 14px; display:flex; align-items:center; justify-content:space-between;">
+                <h3 style="margin:0; font-size:1.1rem; color:#fff; display:flex; align-items:center; gap:8px;">
+                    <i class="fas fa-link" style="color:var(--primary-color);"></i> Yetim Yorumları İçeriğe Bağla
+                </h3>
+                <button type="button" id="closeReassignModalBtn" class="btn btn-sm btn-secondary" style="padding:4px 10px;">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div id="reassignModalMeta" style="font-size:0.84rem; color:rgba(255,255,255,0.65); margin-bottom:12px;"></div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+                <input type="text" id="reassignSearchInput" placeholder="Film, dizi veya bölüm adı ara..." style="flex:1; min-width:200px; background:rgba(15,23,42,0.85); border:1px solid rgba(255,255,255,0.16); color:#fff; border-radius:10px; padding:9px 12px; font-size:0.9rem;">
+                <select id="reassignTypeFilter" style="background:rgba(15,23,42,0.85); border:1px solid rgba(255,255,255,0.16); color:#fff; border-radius:10px; padding:9px 12px; font-size:0.88rem;">
+                    <option value="all">Tümü</option>
+                    <option value="series">Diziler</option>
+                    <option value="movie">Filmler</option>
+                    <option value="episode">Bölümler</option>
+                </select>
+            </div>
+            <div id="reassignResultsList" style="max-height: 360px; overflow-y: auto; display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+    </div>
+
+    <script src="/panel/js/panel.js?v=29"></script>
     <script src="/panel/js/whatsappPanel.js?v=4"></script>
 </body>
 

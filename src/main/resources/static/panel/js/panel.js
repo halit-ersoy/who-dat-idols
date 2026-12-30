@@ -5711,21 +5711,100 @@ document.addEventListener('DOMContentLoaded', function () {
     let onlyOrphanComments = false;
     let cachedApprovedComments = [];
 
-    window.reassignOrphanGroup = function (fromContentId) {
-        const targetId = prompt(
-            `Bu silinmiş içerik ID'sine (${fromContentId}) bağlı TÜM yorumlar hangi içerik UUID'sine taşınsın?\n\n` +
-            `İpucu: Dizi/Film düzenleme URL'sindeki ID'yi (veya ?editSeries= / ?editMovie= değerini) yapıştırın.`
-        );
-        if (!targetId || !targetId.trim()) return;
-        fetch(`/admin/comment-moderation/reassign?fromContentId=${encodeURIComponent(fromContentId)}&toContentId=${encodeURIComponent(targetId.trim())}`, { method: 'POST' })
-            .then(async res => {
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok) throw new Error(data.message || 'Taşıma başarısız');
-                showCommentNotice(`${data.moved || 0} yorum yeni içeriğe taşındı.`);
-                if (currentCommentTab === 'pending') fetchPendingComments();
-                else fetchApprovedComments();
+    let activeReassignFromId = null;
+    let reassignSearchTimer = null;
+
+    function closeReassignModal() {
+        const modal = document.getElementById('reassignCommentModal');
+        if (modal) modal.style.display = 'none';
+        activeReassignFromId = null;
+    }
+
+    function loadReassignTargets() {
+        const listEl = document.getElementById('reassignResultsList');
+        const q = (document.getElementById('reassignSearchInput')?.value || '').trim();
+        const type = document.getElementById('reassignTypeFilter')?.value || 'all';
+        if (!listEl) return;
+        listEl.innerHTML = '<div style="text-align:center;padding:18px;color:rgba(255,255,255,0.6);"><i class="fas fa-spinner fa-spin"></i> Aranıyor...</div>';
+        fetch(`/admin/comment-moderation/search-targets?q=${encodeURIComponent(q)}&type=${encodeURIComponent(type)}`)
+            .then(res => res.json())
+            .then(items => {
+                if (!Array.isArray(items) || items.length === 0) {
+                    listEl.innerHTML = '<div style="text-align:center;padding:18px;color:rgba(255,255,255,0.5);">Eşleşen içerik bulunamadı.</div>';
+                    return;
+                }
+                const typeLabels = { series: 'DİZİ', movie: 'FİLM', episode: 'BÖLÜM' };
+                const typeColors = {
+                    series: 'rgba(59,130,246,0.22);color:#93c5fd;border-color:rgba(59,130,246,0.45)',
+                    movie: 'rgba(236,72,153,0.22);color:#f9a8d4;border-color:rgba(236,72,153,0.45)',
+                    episode: 'rgba(34,197,94,0.2);color:#86efac;border-color:rgba(34,197,94,0.4)'
+                };
+                listEl.innerHTML = '';
+                items.forEach(item => {
+                    const row = document.createElement('div');
+                    row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);';
+                    const tKey = String(item.type || 'series').toLowerCase();
+                    const tBadge = typeLabels[tKey] || tKey.toUpperCase();
+                    const tStyle = typeColors[tKey] || typeColors.series;
+                    row.innerHTML = `
+                        <div style="min-width:0;flex:1;">
+                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                                <span style="font-size:0.68rem;font-weight:700;padding:2px 6px;border-radius:5px;border:1px solid;background:${tStyle};">${tBadge}</span>
+                                <span style="font-weight:600;color:#fff;word-break:break-word;">${escapeHtml(item.title || '')}</span>
+                            </div>
+                            ${item.subtitle && item.subtitle !== 'Bölüm' ? `<div style="font-size:0.76rem;color:rgba(255,255,255,0.5);margin-top:2px;">${escapeHtml(item.subtitle)}</div>` : ''}
+                        </div>
+                        <button type="button" class="btn btn-sm btn-primary" style="flex-shrink:0;">
+                            <i class="fas fa-link"></i> Bağla
+                        </button>
+                    `;
+                    row.querySelector('button')?.addEventListener('click', () => {
+                        if (!activeReassignFromId) return;
+                        if (!confirm(`Bu yetim gruptaki yorumlar "${item.title}" içeriğine taşınsın mı?`)) return;
+                        fetch(`/admin/comment-moderation/reassign?fromContentId=${encodeURIComponent(activeReassignFromId)}&toContentId=${encodeURIComponent(item.id)}`, { method: 'POST' })
+                            .then(async res => {
+                                const data = await res.json().catch(() => ({}));
+                                if (!res.ok) throw new Error(data.message || 'Taşıma başarısız');
+                                showCommentNotice(`${data.moved || 0} yorum "${item.title}" içeriğine bağlandı.`);
+                                closeReassignModal();
+                                if (currentCommentTab === 'pending') fetchPendingComments();
+                                else fetchApprovedComments();
+                            })
+                            .catch(err => showCommentNotice(err.message || 'Taşıma hatası', true));
+                    });
+                    listEl.appendChild(row);
+                });
             })
-            .catch(err => showCommentNotice(err.message || 'Taşıma hatası', true));
+            .catch(() => {
+                listEl.innerHTML = '<div style="text-align:center;padding:18px;color:#fca5a5;">Arama sırasında hata oluştu.</div>';
+            });
+    }
+
+    document.getElementById('closeReassignModalBtn')?.addEventListener('click', closeReassignModal);
+    document.getElementById('reassignCommentModal')?.addEventListener('click', (e) => {
+        if (e.target.id === 'reassignCommentModal') closeReassignModal();
+    });
+    document.getElementById('reassignSearchInput')?.addEventListener('input', () => {
+        clearTimeout(reassignSearchTimer);
+        reassignSearchTimer = setTimeout(loadReassignTargets, 250);
+    });
+    document.getElementById('reassignTypeFilter')?.addEventListener('change', loadReassignTargets);
+
+    window.reassignOrphanGroup = function (fromContentId) {
+        activeReassignFromId = fromContentId;
+        const modal = document.getElementById('reassignCommentModal');
+        const meta = document.getElementById('reassignModalMeta');
+        const input = document.getElementById('reassignSearchInput');
+        if (!modal) return;
+        const countAll = [...cachedPendingComments, ...cachedApprovedComments]
+            .filter(c => c.orphan && c.contentId === fromContentId).length;
+        if (meta) {
+            meta.innerHTML = `Kaynak yetim ID: <code>${escapeHtml(fromContentId)}</code>${countAll ? ` &bull; Bu listede <strong>${countAll}</strong> yorum görünüyor` : ''}`;
+        }
+        if (input) input.value = '';
+        modal.style.display = 'flex';
+        setTimeout(() => input?.focus(), 60);
+        loadReassignTargets();
     };
 
     window.deleteOrphanGroup = function (contentId) {
