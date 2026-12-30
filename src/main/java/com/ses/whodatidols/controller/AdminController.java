@@ -3786,10 +3786,18 @@ public class AdminController {
 
     @PostMapping("/comment-moderation/reassign")
     public ResponseEntity<Map<String, Object>> reassignOrphanComments(
-            @RequestParam("fromContentId") UUID fromContentId,
+            @RequestParam(value = "fromContentId", required = false) UUID fromContentId,
+            @RequestParam(value = "commentId", required = false) UUID commentId,
             @RequestParam("toContentId") UUID toContentId) {
         try {
-            int moved = commentRepository.migrateComments(fromContentId, toContentId);
+            int moved;
+            if (commentId != null) {
+                moved = commentRepository.reassignSingleComment(commentId, toContentId);
+            } else if (fromContentId != null) {
+                moved = commentRepository.migrateComments(fromContentId, toContentId);
+            } else {
+                return ResponseEntity.badRequest().body(Map.of("ok", false, "message", "fromContentId veya commentId gerekli."));
+            }
             return ResponseEntity.ok(Map.of("ok", true, "moved", moved));
         } catch (Exception e) {
             return ResponseEntity.status(500).body(Map.of("ok", false, "message", e.getMessage() != null ? e.getMessage() : "Taşıma hatası"));
@@ -3809,20 +3817,20 @@ public class AdminController {
 
             if ("all".equals(t) || "series".equals(t)) {
                 String sql = term.isEmpty()
-                        ? "SELECT TOP 15 CAST(ID AS VARCHAR(36)) AS id, 'series' AS type, Name AS title, COALESCE(CAST(Language AS NVARCHAR(50)), N'') AS subtitle FROM Series ORDER BY UploadDate DESC"
-                        : "SELECT TOP 15 CAST(ID AS VARCHAR(36)) AS id, 'series' AS type, Name AS title, COALESCE(CAST(Language AS NVARCHAR(50)), N'') AS subtitle FROM Series WHERE Name LIKE ? OR Slug LIKE ? ORDER BY Name ASC";
+                        ? "SELECT TOP 15 CAST(ID AS VARCHAR(36)) AS id, 'series' AS type, Name AS title, COALESCE(CAST(Language AS NVARCHAR(50)), N'') AS subtitle, (SELECT COUNT(*) FROM Episode ep WHERE ep.SeriesId = Series.ID) AS episodeCount FROM Series ORDER BY UploadDate DESC"
+                        : "SELECT TOP 15 CAST(ID AS VARCHAR(36)) AS id, 'series' AS type, Name AS title, COALESCE(CAST(Language AS NVARCHAR(50)), N'') AS subtitle, (SELECT COUNT(*) FROM Episode ep WHERE ep.SeriesId = Series.ID) AS episodeCount FROM Series WHERE Name LIKE ? OR Slug LIKE ? ORDER BY Name ASC";
                 results.addAll(term.isEmpty() ? jdbcTemplate.queryForList(sql) : jdbcTemplate.queryForList(sql, like, like));
             }
             if ("all".equals(t) || "movie".equals(t)) {
                 String sql = term.isEmpty()
-                        ? "SELECT TOP 15 CAST(ID AS VARCHAR(36)) AS id, 'movie' AS type, Name AS title, COALESCE(CAST(ReleaseYear AS NVARCHAR(10)), N'') AS subtitle FROM Movie ORDER BY UploadDate DESC"
-                        : "SELECT TOP 15 CAST(ID AS VARCHAR(36)) AS id, 'movie' AS type, Name AS title, COALESCE(CAST(ReleaseYear AS NVARCHAR(10)), N'') AS subtitle FROM Movie WHERE Name LIKE ? OR Slug LIKE ? ORDER BY Name ASC";
+                        ? "SELECT TOP 15 CAST(ID AS VARCHAR(36)) AS id, 'movie' AS type, Name AS title, COALESCE(CAST(ReleaseYear AS NVARCHAR(10)), N'') AS subtitle, 0 AS episodeCount FROM Movie ORDER BY UploadDate DESC"
+                        : "SELECT TOP 15 CAST(ID AS VARCHAR(36)) AS id, 'movie' AS type, Name AS title, COALESCE(CAST(ReleaseYear AS NVARCHAR(10)), N'') AS subtitle, 0 AS episodeCount FROM Movie WHERE Name LIKE ? OR Slug LIKE ? ORDER BY Name ASC";
                 results.addAll(term.isEmpty() ? jdbcTemplate.queryForList(sql) : jdbcTemplate.queryForList(sql, like, like));
             }
-            if ("all".equals(t) || "episode".equals(t)) {
+            if ("episode".equals(t)) {
                 String sql = term.isEmpty()
-                        ? "SELECT TOP 15 CAST(e.ID AS VARCHAR(36)) AS id, 'episode' AS type, COALESCE(s.Name, e.name, N'Bölüm') + N' • S' + CAST(e.SeasonNumber AS NVARCHAR(10)) + N'E' + CAST(e.EpisodeNumber AS NVARCHAR(10)) AS title, N'Bölüm' AS subtitle FROM Episode e LEFT JOIN Series s ON s.ID = e.SeriesId ORDER BY e.UploadDate DESC"
-                        : "SELECT TOP 20 CAST(e.ID AS VARCHAR(36)) AS id, 'episode' AS type, COALESCE(s.Name, e.name, N'Bölüm') + N' • S' + CAST(e.SeasonNumber AS NVARCHAR(10)) + N'E' + CAST(e.EpisodeNumber AS NVARCHAR(10)) AS title, N'Bölüm' AS subtitle FROM Episode e LEFT JOIN Series s ON s.ID = e.SeriesId WHERE s.Name LIKE ? OR e.name LIKE ? OR e.Slug LIKE ? ORDER BY s.Name ASC, e.SeasonNumber ASC, e.EpisodeNumber ASC";
+                        ? "SELECT TOP 25 CAST(e.ID AS VARCHAR(36)) AS id, 'episode' AS type, COALESCE(s.Name, e.name, N'Bölüm') + N' • S' + CAST(e.SeasonNumber AS NVARCHAR(10)) + N'E' + CAST(e.EpisodeNumber AS NVARCHAR(10)) AS title, N'Bölüm' AS subtitle, 0 AS episodeCount FROM Episode e LEFT JOIN Series s ON s.ID = e.SeriesId ORDER BY e.UploadDate DESC"
+                        : "SELECT TOP 30 CAST(e.ID AS VARCHAR(36)) AS id, 'episode' AS type, COALESCE(s.Name, e.name, N'Bölüm') + N' • S' + CAST(e.SeasonNumber AS NVARCHAR(10)) + N'E' + CAST(e.EpisodeNumber AS NVARCHAR(10)) AS title, N'Bölüm' AS subtitle, 0 AS episodeCount FROM Episode e LEFT JOIN Series s ON s.ID = e.SeriesId WHERE s.Name LIKE ? OR e.name LIKE ? OR e.Slug LIKE ? ORDER BY s.Name ASC, e.SeasonNumber ASC, e.EpisodeNumber ASC";
                 results.addAll(term.isEmpty() ? jdbcTemplate.queryForList(sql) : jdbcTemplate.queryForList(sql, like, like, like));
             }
             return ResponseEntity.ok(results);

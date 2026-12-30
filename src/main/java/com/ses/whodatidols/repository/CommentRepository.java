@@ -291,6 +291,19 @@ public class CommentRepository {
         return updated;
     }
 
+    public int reassignSingleComment(UUID commentId, UUID toContentId) {
+        if (commentId == null || toContentId == null) {
+            return 0;
+        }
+        int updated = jdbcTemplate.update(
+                "UPDATE Comments SET ContentId = ? WHERE ID = ?",
+                toContentId.toString(), commentId.toString());
+        if (updated > 0) {
+            captureContentSnapshot(commentId);
+        }
+        return updated;
+    }
+
     public int deleteOrphanCommentsByContentId(UUID contentId) {
         if (contentId == null) return 0;
         Integer liveCount = jdbcTemplate.queryForObject("""

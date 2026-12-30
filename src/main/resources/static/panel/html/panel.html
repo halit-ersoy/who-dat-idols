@@ -4285,27 +4285,35 @@
         <div class="modal-content" style="max-width: 620px; border-radius: 16px; border: 1px solid rgba(var(--primary-rgb), 0.3); box-shadow: 0 20px 60px rgba(0,0,0,0.65);">
             <div class="modal-header" style="border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 14px; margin-bottom: 14px; display:flex; align-items:center; justify-content:space-between;">
                 <h3 style="margin:0; font-size:1.1rem; color:#fff; display:flex; align-items:center; gap:8px;">
-                    <i class="fas fa-link" style="color:var(--primary-color);"></i> Yetim Yorumları İçeriğe Bağla
+                    <i class="fas fa-link" style="color:var(--primary-color);"></i> Yorumları İçeriğe / Bölüme Bağla
                 </h3>
                 <button type="button" id="closeReassignModalBtn" class="btn btn-sm btn-secondary" style="padding:4px 10px;">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
-            <div id="reassignModalMeta" style="font-size:0.84rem; color:rgba(255,255,255,0.65); margin-bottom:12px;"></div>
+            <div id="reassignModalMeta" style="font-size:0.84rem; color:rgba(255,255,255,0.65); margin-bottom:10px;"></div>
+            <div id="reassignScopeWrap" style="display:flex; gap:14px; flex-wrap:wrap; margin-bottom:12px; padding:8px 12px; border-radius:10px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); font-size:0.84rem; color:#fff;">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                    <input type="radio" name="reassignScope" value="group" checked> Tüm aynı içerikteki yorumları taşı
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                    <input type="radio" name="reassignScope" value="single"> Yalnızca bu yorumu taşı
+                </label>
+            </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
-                <input type="text" id="reassignSearchInput" placeholder="Film, dizi veya bölüm adı ara..." style="flex:1; min-width:200px; background:rgba(15,23,42,0.85); border:1px solid rgba(255,255,255,0.16); color:#fff; border-radius:10px; padding:9px 12px; font-size:0.9rem;">
+                <input type="text" id="reassignSearchInput" placeholder="Dizi veya film adı ara (dizide bölüm seçilir)..." style="flex:1; min-width:200px; background:rgba(15,23,42,0.85); border:1px solid rgba(255,255,255,0.16); color:#fff; border-radius:10px; padding:9px 12px; font-size:0.9rem;">
                 <select id="reassignTypeFilter" style="background:rgba(15,23,42,0.85); border:1px solid rgba(255,255,255,0.16); color:#fff; border-radius:10px; padding:9px 12px; font-size:0.88rem;">
-                    <option value="all">Tümü</option>
-                    <option value="series">Diziler</option>
-                    <option value="movie">Filmler</option>
-                    <option value="episode">Bölümler</option>
+                    <option value="all">Diziler &amp; Filmler</option>
+                    <option value="series">Sadece Diziler (Bölüm Seç)</option>
+                    <option value="movie">Sadece Filmler</option>
+                    <option value="episode">Doğrudan Bölüm Ara</option>
                 </select>
             </div>
             <div id="reassignResultsList" style="max-height: 360px; overflow-y: auto; display:flex; flex-direction:column; gap:8px;"></div>
         </div>
     </div>
 
-    <script src="/panel/js/panel.js?v=29"></script>
+    <script src="/panel/js/panel.js?v=30"></script>
     <script src="/panel/js/whatsappPanel.js?v=4"></script>
 </body>
 
