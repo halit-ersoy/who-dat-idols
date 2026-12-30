@@ -1,6 +1,7 @@
 package com.ses.whodatidols.service;
 
 import com.ses.whodatidols.model.Movie;
+import com.ses.whodatidols.repository.CommentRepository;
 import com.ses.whodatidols.repository.MovieRepository;
 import com.ses.whodatidols.repository.VideoSourceRepository;
 import com.ses.whodatidols.util.FFmpegUtils;
@@ -28,6 +29,9 @@ public class MovieService {
     private final VideoSourceRepository videoSourceRepository;
     private final FFmpegUtils ffmpegUtils;
     private final CacheService cacheService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CommentRepository commentRepository;
 
     @Value("${media.source.movies.path}")
     private String moviesPath;
@@ -76,6 +80,9 @@ public class MovieService {
                         "'" + movie.getName()
                                 + "' adında bir film zaten mevcut. Üzerine yazıp eski filmi silmek istediğinize emin misiniz?");
             } else {
+                if (commentRepository != null) {
+                    commentRepository.migrateComments(existingCollision.getId(), movie.getId());
+                }
                 deleteMovieById(existingCollision.getId());
             }
         }

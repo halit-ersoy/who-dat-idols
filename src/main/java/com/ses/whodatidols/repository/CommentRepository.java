@@ -36,6 +36,8 @@ public class CommentRepository {
             ensureCommentColumn("ModerationConfidence", "FLOAT NULL");
             ensureCommentColumn("ModeratedAt", "DATETIME2 NULL");
             ensureCommentColumn("BldNotifyPending", "BIT NULL DEFAULT 0");
+            ensureCommentColumn("ContentTitleSnapshot", "NVARCHAR(300) NULL");
+            ensureCommentColumn("ContentSlugSnapshot", "NVARCHAR(300) NULL");
             jdbcTemplate.execute("""
                 UPDATE Comments
                 SET ModerationStatus = CASE WHEN IsApproved = 1 THEN 'APPROVED' ELSE 'PENDING_REVIEW' END
@@ -224,7 +226,86 @@ public class CommentRepository {
         if (affected == 0) {
             throw new RuntimeException("Unauthorized or Banned");
         }
+        captureContentSnapshot(newCommentId);
         return newCommentId;
+    }
+
+    private void captureContentSnapshot(UUID commentId) {
+        if (commentId == null) return;
+        try {
+            jdbcTemplate.update("""
+                UPDATE c
+                SET c.ContentTitleSnapshot = COALESCE(
+                        m.Name,
+                        s.Name,
+                        CASE WHEN e.ID IS NOT NULL THEN
+                            COALESCE((SELECT TOP 1 s2.Name FROM Series s2 WHERE s2.ID = e.SeriesId) + ' ', '')
+                            + 'S' + CAST(e.SeasonNumber AS VARCHAR) + 'E' + CAST(e.EpisodeNumber AS VARCHAR)
+                        ELSE NULL END,
+                        u.Name
+                    ),
+                    c.ContentSlugSnapshot = COALESCE(m.Slug, e.Slug, s.Slug, u.Slug)
+                FROM Comments c
+                LEFT JOIN Movie m ON c.ContentId = m.ID
+                LEFT JOIN Series s ON c.ContentId = s.ID
+                LEFT JOIN Episode e ON c.ContentId = e.ID
+                LEFT JOIN Upcoming u ON c.ContentId = u.ID
+                WHERE c.ID = ?
+            """, commentId.toString());
+        } catch (Exception ignored) {
+        }
+    }
+
+    public int migrateComments(UUID fromContentId, UUID toContentId) {
+        if (fromContentId == null || toContentId == null || fromContentId.equals(toContentId)) {
+            return 0;
+        }
+        int updated = jdbcTemplate.update(
+                "UPDATE Comments SET ContentId = ? WHERE ContentId = ?",
+                toContentId.toString(), fromContentId.toString());
+        if (updated > 0) {
+            try {
+                jdbcTemplate.update("""
+                    UPDATE c
+                    SET c.ContentTitleSnapshot = COALESCE(
+                            m.Name,
+                            s.Name,
+                            CASE WHEN e.ID IS NOT NULL THEN
+                                COALESCE((SELECT TOP 1 s2.Name FROM Series s2 WHERE s2.ID = e.SeriesId) + ' ', '')
+                                + 'S' + CAST(e.SeasonNumber AS VARCHAR) + 'E' + CAST(e.EpisodeNumber AS VARCHAR)
+                            ELSE NULL END,
+                            u.Name,
+                            c.ContentTitleSnapshot
+                        ),
+                        c.ContentSlugSnapshot = COALESCE(m.Slug, e.Slug, s.Slug, u.Slug, c.ContentSlugSnapshot)
+                    FROM Comments c
+                    LEFT JOIN Movie m ON c.ContentId = m.ID
+                    LEFT JOIN Series s ON c.ContentId = s.ID
+                    LEFT JOIN Episode e ON c.ContentId = e.ID
+                    LEFT JOIN Upcoming u ON c.ContentId = u.ID
+                    WHERE c.ContentId = ?
+                """, toContentId.toString());
+            } catch (Exception ignored) {
+            }
+        }
+        return updated;
+    }
+
+    public int deleteOrphanCommentsByContentId(UUID contentId) {
+        if (contentId == null) return 0;
+        Integer liveCount = jdbcTemplate.queryForObject("""
+            SELECT (
+                (SELECT COUNT(*) FROM Movie WHERE ID = ?) +
+                (SELECT COUNT(*) FROM Series WHERE ID = ?) +
+                (SELECT COUNT(*) FROM Episode WHERE ID = ?) +
+                (SELECT COUNT(*) FROM Upcoming WHERE ID = ?)
+            )
+        """, Integer.class, contentId.toString(), contentId.toString(), contentId.toString(), contentId.toString());
+        if (liveCount != null && liveCount > 0) {
+            throw new IllegalStateException("Bu içerik silinmemiş; toplu yetim yorum silme yapılamaz.");
+        }
+        jdbcTemplate.update("DELETE FROM CommentLikes WHERE CommentId IN (SELECT ID FROM Comments WHERE ContentId = ?)", contentId.toString());
+        return jdbcTemplate.update("DELETE FROM Comments WHERE ContentId = ?", contentId.toString());
     }
 
     public UUID addComment(UUID contentId, String cookie, String text, boolean spoiler, UUID parentId) {
@@ -243,8 +324,11 @@ public class CommentRepository {
                         0 as isLiked,
                         0 as isAuthor,
                         c.IsApproved,
-                        COALESCE(m.Name, s.Name, (e.name + ' S' + CAST(e.SeasonNumber AS VARCHAR) + 'E' + CAST(e.EpisodeNumber AS VARCHAR)), (u.Name + ' (Beklenen)')) as ContentName,
-                        COALESCE(m.Slug, e.Slug, u.Slug, CAST(c.ContentId AS VARCHAR(36))) as ContentSlug,
+                        COALESCE(m.Name, s.Name, CASE WHEN e.ID IS NOT NULL THEN COALESCE((SELECT TOP 1 s2.Name FROM Series s2 WHERE s2.ID = e.SeriesId) + ' ', COALESCE(e.name + ' ', '')) + 'S' + CAST(e.SeasonNumber AS VARCHAR) + 'E' + CAST(e.EpisodeNumber AS VARCHAR) ELSE NULL END, (u.Name + ' (Beklenen)'), c.ContentTitleSnapshot) as ContentName,
+                        COALESCE(m.Slug, e.Slug, s.Slug, u.Slug, c.ContentSlugSnapshot, CAST(c.ContentId AS VARCHAR(36))) as ContentSlug,
+                        CASE WHEN m.ID IS NULL AND s.ID IS NULL AND e.ID IS NULL AND u.ID IS NULL THEN 1 ELSE 0 END as IsOrphan,
+                        c.ContentTitleSnapshot,
+                        c.ContentSlugSnapshot,
                         p.Role,
                         p.isVerified,
                         c.ModerationStatus,
@@ -275,8 +359,11 @@ public class CommentRepository {
                         0 as isLiked,
                         0 as isAuthor,
                         c.IsApproved,
-                        COALESCE(m.Name, s.Name, (e.name + ' S' + CAST(e.SeasonNumber AS VARCHAR) + 'E' + CAST(e.EpisodeNumber AS VARCHAR)), (u.Name + ' (Beklenen)')) as ContentName,
-                        COALESCE(m.Slug, e.Slug, u.Slug, CAST(c.ContentId AS VARCHAR(36))) as ContentSlug,
+                        COALESCE(m.Name, s.Name, CASE WHEN e.ID IS NOT NULL THEN COALESCE((SELECT TOP 1 s2.Name FROM Series s2 WHERE s2.ID = e.SeriesId) + ' ', COALESCE(e.name + ' ', '')) + 'S' + CAST(e.SeasonNumber AS VARCHAR) + 'E' + CAST(e.EpisodeNumber AS VARCHAR) ELSE NULL END, (u.Name + ' (Beklenen)'), c.ContentTitleSnapshot) as ContentName,
+                        COALESCE(m.Slug, e.Slug, s.Slug, u.Slug, c.ContentSlugSnapshot, CAST(c.ContentId AS VARCHAR(36))) as ContentSlug,
+                        CASE WHEN m.ID IS NULL AND s.ID IS NULL AND e.ID IS NULL AND u.ID IS NULL THEN 1 ELSE 0 END as IsOrphan,
+                        c.ContentTitleSnapshot,
+                        c.ContentSlugSnapshot,
                         p.Role,
                         p.isVerified,
                         c.ModerationStatus,
@@ -626,6 +713,17 @@ public class CommentRepository {
                 if (ts != null) {
                     vm.setDate(ts.toInstant());
                 }
+            } catch (SQLException ignored) {
+            }
+
+            try {
+                vm.setOrphan(rs.getInt("IsOrphan") == 1);
+            } catch (SQLException ignored) {
+            }
+
+            try {
+                vm.setContentTitleSnapshot(rs.getString("ContentTitleSnapshot"));
+                vm.setContentSlugSnapshot(rs.getString("ContentSlugSnapshot"));
             } catch (SQLException ignored) {
             }
 

@@ -2,6 +2,7 @@ package com.ses.whodatidols.service;
 
 import com.ses.whodatidols.model.Episode;
 import com.ses.whodatidols.model.Series;
+import com.ses.whodatidols.repository.CommentRepository;
 import com.ses.whodatidols.repository.SeriesRepository;
 import com.ses.whodatidols.repository.VideoSourceRepository;
 import com.ses.whodatidols.controller.MediaController;
@@ -65,6 +66,9 @@ public class SeriesService {
     private final VideoSourceRepository videoSourceRepository;
     private final FFmpegUtils ffmpegUtils;
     private final CacheService cacheService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CommentRepository commentRepository;
 
     @Value("${media.source.soap_operas.path}")
     private String soapOperasPath;
@@ -252,6 +256,7 @@ public class SeriesService {
 
         List<Episode> collisions = repository.findEpisodesBySeriesIdAndSeasonAndEpisodeNumber(seriesId, seasonNumber,
                 episodeNumber);
+        List<UUID> replacedEpisodeIds = new ArrayList<>();
         if (!collisions.isEmpty()) {
             if (!overwrite) {
                 throw new com.ses.whodatidols.exception.DuplicateConflictException(
@@ -259,6 +264,7 @@ public class SeriesService {
                                 + ". Bölüm zaten mevcut. Üzerine yazıp eski videoyu silmek istediğinize emin misiniz?");
             } else {
                 for (Episode collision : collisions) {
+                    replacedEpisodeIds.add(collision.getId());
                     deleteEpisodeById(collision.getId());
                 }
                 Series updatedSeries = repository.findSeriesById(seriesId);
@@ -268,6 +274,11 @@ public class SeriesService {
         }
 
         UUID episodeId = UUID.randomUUID();
+        if (commentRepository != null && !replacedEpisodeIds.isEmpty()) {
+            for (UUID oldEpId : replacedEpisodeIds) {
+                commentRepository.migrateComments(oldEpId, episodeId);
+            }
+        }
         int duration = 1;
 
         if (file != null && !file.isEmpty()) {

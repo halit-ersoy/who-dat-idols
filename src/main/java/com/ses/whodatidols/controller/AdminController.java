@@ -1093,6 +1093,9 @@ public class AdminController {
 
             if (upcomingPublishId != null) {
 
+                if (commentRepository != null) {
+                    commentRepository.migrateComments(upcomingPublishId, movie.getId());
+                }
                 jdbcTemplate.update("EXEC DeleteUpcoming ?, ?", upcomingPublishId, movie.getId());
                 syncUpcomingUserListItems(upcomingPublishId, movie.getId(), "movie");
                 clearUpcomingRelatedCaches();
@@ -1574,6 +1577,9 @@ public class AdminController {
 
                 if (targetId != null) {
 
+                    if (commentRepository != null) {
+                        commentRepository.migrateComments(upcomingPublishId, actualSeriesId != null ? actualSeriesId : targetId);
+                    }
                     jdbcTemplate.update("EXEC DeleteUpcoming ?, ?", upcomingPublishId, targetId);
                     if (actualSeriesId != null) {
                         syncUpcomingUserListItems(upcomingPublishId, actualSeriesId, "series");
@@ -3775,6 +3781,33 @@ public class AdminController {
         }
 
 
+    }
+
+
+    @PostMapping("/comment-moderation/reassign")
+    public ResponseEntity<Map<String, Object>> reassignOrphanComments(
+            @RequestParam("fromContentId") UUID fromContentId,
+            @RequestParam("toContentId") UUID toContentId) {
+        try {
+            int moved = commentRepository.migrateComments(fromContentId, toContentId);
+            return ResponseEntity.ok(Map.of("ok", true, "moved", moved));
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(Map.of("ok", false, "message", e.getMessage() != null ? e.getMessage() : "Taşıma hatası"));
+        }
+    }
+
+
+    @DeleteMapping("/comment-moderation/orphan-group")
+    public ResponseEntity<Map<String, Object>> deleteOrphanCommentGroup(
+            @RequestParam("contentId") UUID contentId) {
+        try {
+            int deleted = commentRepository.deleteOrphanCommentsByContentId(contentId);
+            return ResponseEntity.ok(Map.of("ok", true, "deleted", deleted));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("ok", false, "message", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(Map.of("ok", false, "message", e.getMessage() != null ? e.getMessage() : "Silme hatası"));
+        }
     }
 
 

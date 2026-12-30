@@ -5650,9 +5650,26 @@ document.addEventListener('DOMContentLoaded', function () {
         tr.dataset.nickname = comment.nickname || 'Kullanıcı';
         tr.dataset.mode = mode;
         const dateStr = new Date(comment.date).toLocaleString('tr-TR');
-        const contentName = escapeHtml(comment.contentName || comment.contentId || 'İçerik');
-        const targetLink = comment.contentSlug || comment.contentId;
-        const contentLink = targetLink ? `<a href="/${targetLink}" target="_blank" style="color: var(--primary); font-weight: 500;">${contentName}</a>` : '-';
+        const isOrphan = Boolean(comment.orphan);
+        let contentLink = '-';
+        if (isOrphan) {
+            const snap = comment.contentTitleSnapshot ? escapeHtml(comment.contentTitleSnapshot) : 'Silinmiş İçerik';
+            const shortId = escapeHtml(String(comment.contentId || '').slice(0, 8));
+            contentLink = `<div style="display:flex;flex-direction:column;gap:4px;">
+                <span class="badge" style="background:rgba(245,158,11,0.18);color:#fcd34d;border:1px solid rgba(245,158,11,0.45);width:fit-content;font-size:0.72rem;padding:2px 7px;border-radius:6px;">
+                    <i class="fas fa-unlink"></i> ${snap}
+                </span>
+                <span style="font-size:0.72rem;color:rgba(255,255,255,0.45);font-family:monospace;">ID: ${shortId}…</span>
+                <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:2px;">
+                    <button type="button" class="btn btn-sm btn-secondary cm-reassign-btn" style="padding:2px 7px;font-size:0.72rem;" title="Bu ID'deki tüm yorumları başka içeriğe bağla"><i class="fas fa-link"></i> Bağla</button>
+                    <button type="button" class="btn btn-sm btn-danger cm-orphan-del-btn" style="padding:2px 7px;font-size:0.72rem;" title="Bu silinmiş içeriğe ait tüm yetim yorumları sil"><i class="fas fa-trash"></i> Grubu Sil</button>
+                </div>
+            </div>`;
+        } else {
+            const contentName = escapeHtml(comment.contentName || comment.contentId || 'İçerik');
+            const targetLink = comment.contentSlug || comment.contentId;
+            contentLink = targetLink ? `<a href="/${escapeHtml(targetLink)}" target="_blank" style="color: var(--primary); font-weight: 500;">${contentName}</a>` : '-';
+        }
         const safeNickname = escapeHtml(comment.nickname || 'Kullanıcı');
         const safeText = escapeHtml(comment.comment || '');
 
@@ -5684,8 +5701,45 @@ document.addEventListener('DOMContentLoaded', function () {
             <td>${statusBadge}</td>
             <td>${actionBtns}</td>
         `;
+        if (isOrphan && comment.contentId) {
+            tr.querySelector('.cm-reassign-btn')?.addEventListener('click', () => window.reassignOrphanGroup(comment.contentId));
+            tr.querySelector('.cm-orphan-del-btn')?.addEventListener('click', () => window.deleteOrphanGroup(comment.contentId));
+        }
         return tr;
     }
+
+    let onlyOrphanComments = false;
+    let cachedApprovedComments = [];
+
+    window.reassignOrphanGroup = function (fromContentId) {
+        const targetId = prompt(
+            `Bu silinmiş içerik ID'sine (${fromContentId}) bağlı TÜM yorumlar hangi içerik UUID'sine taşınsın?\n\n` +
+            `İpucu: Dizi/Film düzenleme URL'sindeki ID'yi (veya ?editSeries= / ?editMovie= değerini) yapıştırın.`
+        );
+        if (!targetId || !targetId.trim()) return;
+        fetch(`/admin/comment-moderation/reassign?fromContentId=${encodeURIComponent(fromContentId)}&toContentId=${encodeURIComponent(targetId.trim())}`, { method: 'POST' })
+            .then(async res => {
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.message || 'Taşıma başarısız');
+                showCommentNotice(`${data.moved || 0} yorum yeni içeriğe taşındı.`);
+                if (currentCommentTab === 'pending') fetchPendingComments();
+                else fetchApprovedComments();
+            })
+            .catch(err => showCommentNotice(err.message || 'Taşıma hatası', true));
+    };
+
+    window.deleteOrphanGroup = function (contentId) {
+        if (!confirm(`Bu silinmiş içerik ID'sine (${contentId}) bağlı TÜM yetim yorumlar kalıcı olarak silinecek. Emin misiniz?`)) return;
+        fetch(`/admin/comment-moderation/orphan-group?contentId=${encodeURIComponent(contentId)}`, { method: 'DELETE' })
+            .then(async res => {
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.message || 'Silme başarısız');
+                showCommentNotice(`${data.deleted || 0} yetim yorum silindi.`);
+                if (currentCommentTab === 'pending') fetchPendingComments();
+                else fetchApprovedComments();
+            })
+            .catch(err => showCommentNotice(err.message || 'Silme hatası', true));
+    };
 
     window.toggleCommentReplyBox = function (commentId) {
         if (!commentsTableBody) return;
@@ -5813,15 +5867,26 @@ document.addEventListener('DOMContentLoaded', function () {
         const allowed = currentCommentReasonFilter === 'ALL'
             ? null
             : currentCommentReasonFilter.split(',');
-        const filtered = allowed
+        const filtered = (allowed
             ? cachedPendingComments.filter(c => allowed.includes((c.moderationReason || '').toUpperCase()))
-            : cachedPendingComments;
+            : cachedPendingComments).filter(c => !onlyOrphanComments || Boolean(c.orphan));
 
         if (filtered.length === 0) {
             commentsTableBody.innerHTML = '<tr><td colspan="6" class="text-center">Bu filtreye uygun bekleyen yorum yok.</td></tr>';
             return;
         }
         filtered.forEach(comment => commentsTableBody.appendChild(buildCommentRow(comment, 'pending')));
+    }
+
+    function renderApprovedCommentsList() {
+        if (!commentsTableBody) return;
+        commentsTableBody.innerHTML = '';
+        const list = cachedApprovedComments.filter(c => !onlyOrphanComments || Boolean(c.orphan));
+        if (list.length === 0) {
+            commentsTableBody.innerHTML = `<tr><td colspan="6" class="text-center">${onlyOrphanComments ? 'Yetim onaylanmış yorum bulunamadı.' : 'Henüz onaylanmış yorum yok.'}</td></tr>`;
+            return;
+        }
+        list.forEach(comment => commentsTableBody.appendChild(buildCommentRow(comment, 'approved')));
     }
 
     function fetchPendingComments() {
@@ -5847,18 +5912,26 @@ document.addEventListener('DOMContentLoaded', function () {
         fetch('/admin/comment-moderation/approved')
             .then(res => res.json())
             .then(comments => {
-                commentsTableBody.innerHTML = '';
-                if (comments.length === 0) {
-                    commentsTableBody.innerHTML = '<tr><td colspan="6" class="text-center">Henüz onaylanmış yorum yok.</td></tr>';
-                    return;
-                }
-                comments.forEach(comment => commentsTableBody.appendChild(buildCommentRow(comment, 'approved')));
+                cachedApprovedComments = Array.isArray(comments) ? comments : [];
+                renderApprovedCommentsList();
             })
             .catch(err => {
                 console.error("Approved comments fetch error:", err);
                 commentsTableBody.innerHTML = '<tr><td colspan="6" class="text-center text-danger">Yorumlar yüklenirken hata oluştu.</td></tr>';
             });
     }
+
+    document.getElementById('toggleOrphanCommentsBtn')?.addEventListener('click', (e) => {
+        onlyOrphanComments = !onlyOrphanComments;
+        const btn = e.currentTarget;
+        btn.classList.toggle('btn-warning', onlyOrphanComments);
+        btn.classList.toggle('btn-secondary', !onlyOrphanComments);
+        btn.innerHTML = onlyOrphanComments
+            ? '<i class="fas fa-unlink"></i> Tümünü Göster'
+            : '<i class="fas fa-unlink"></i> Yetim Yorumlar';
+        if (currentCommentTab === 'pending') renderPendingCommentsList();
+        else renderApprovedCommentsList();
+    });
 
     window.approveComment = function (id) {
         if (!confirm("Bu yorumu onaylamak istiyor musunuz?")) return;

@@ -178,6 +178,33 @@ public class CommentViewModel {
     private Double moderationConfidence;
     private String nickColor;
     private String nickGlow;
+    private boolean orphan;
+    private String contentTitleSnapshot;
+    private String contentSlugSnapshot;
+
+    public boolean isOrphan() {
+        return orphan;
+    }
+
+    public void setOrphan(boolean orphan) {
+        this.orphan = orphan;
+    }
+
+    public String getContentTitleSnapshot() {
+        return contentTitleSnapshot;
+    }
+
+    public void setContentTitleSnapshot(String contentTitleSnapshot) {
+        this.contentTitleSnapshot = contentTitleSnapshot;
+    }
+
+    public String getContentSlugSnapshot() {
+        return contentSlugSnapshot;
+    }
+
+    public void setContentSlugSnapshot(String contentSlugSnapshot) {
+        this.contentSlugSnapshot = contentSlugSnapshot;
+    }
 
     public String getNickColor() {
         return nickColor;
