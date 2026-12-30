@@ -1,5 +1,24 @@
 import { handleImageSkeleton } from '../../elements/userLogged.js';
 
+let hlsLoadPromise = null;
+function ensureHlsLoaded() {
+    if (window.Hls) return Promise.resolve(window.Hls);
+    if (!hlsLoadPromise) {
+        hlsLoadPromise = new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = 'https://cdn.jsdelivr.net/npm/hls.js@latest';
+            s.async = true;
+            s.onload = () => resolve(window.Hls);
+            s.onerror = () => {
+                hlsLoadPromise = null;
+                reject(new Error('hls.js load failed'));
+            };
+            document.head.appendChild(s);
+        });
+    }
+    return hlsLoadPromise;
+}
+
 export function initHeroCarousel() {
     // Elements and state for carousel
     const heroSection = document.querySelector('.hero');
@@ -200,27 +219,34 @@ export function initHeroCarousel() {
             const playlistUrl = `/media/video/${heroId}/playlist.m3u8`;
 
             if (currentVideo.dataset.hlsInitialized !== 'true') {
-                console.log(`[Hero Autoplay] Initializing HLS.js for active slide ${index}, playlist: ${playlistUrl}`);
-                if (window.Hls && Hls.isSupported()) {
-                    const hls = new Hls({
-                        maxMaxBufferLength: 10,
-                        enableWorker: true
-                    });
-                    hls.loadSource(playlistUrl);
-                    hls.attachMedia(currentVideo);
-                    hls.on(Hls.Events.MANIFEST_PARSED, () => {
-                        currentVideo.play().catch(e => {
-                            if (e.name !== 'AbortError') console.warn('HLS autoplay failed:', e);
-                        });
-                    });
-                    activeHlsInstances[index] = hls;
-                } else if (currentVideo.canPlayType('application/vnd.apple.mpegurl')) {
-                    currentVideo.src = playlistUrl;
-                    currentVideo.play().catch(e => {
-                        if (e.name !== 'AbortError') console.warn('Native HLS autoplay failed:', e);
-                    });
-                }
                 currentVideo.dataset.hlsInitialized = 'true';
+                console.log(`[Hero Autoplay] Initializing HLS.js for active slide ${index}, playlist: ${playlistUrl}`);
+                const initPlayback = () => {
+                    if (window.Hls && Hls.isSupported()) {
+                        const hls = new Hls({
+                            maxMaxBufferLength: 10,
+                            enableWorker: true
+                        });
+                        hls.loadSource(playlistUrl);
+                        hls.attachMedia(currentVideo);
+                        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                            currentVideo.play().catch(e => {
+                                if (e.name !== 'AbortError') console.warn('HLS autoplay failed:', e);
+                            });
+                        });
+                        activeHlsInstances[index] = hls;
+                    } else if (currentVideo.canPlayType('application/vnd.apple.mpegurl')) {
+                        currentVideo.src = playlistUrl;
+                        currentVideo.play().catch(e => {
+                            if (e.name !== 'AbortError') console.warn('Native HLS autoplay failed:', e);
+                        });
+                    }
+                };
+                if (window.Hls || currentVideo.canPlayType('application/vnd.apple.mpegurl')) {
+                    initPlayback();
+                } else {
+                    ensureHlsLoaded().then(initPlayback).catch(err => console.warn(err.message));
+                }
             } else {
                 currentVideo.play().catch(e => {});
             }
