@@ -35,6 +35,8 @@ public class SecurityConfig {
                                                 .requestMatchers("/sitemap.xml", "/sitemap-*.xml", "/robots.txt").permitAll()
                                                 .requestMatchers("/admin/whatsapp/**")
                                                 .hasAnyRole("SUPER_ADMIN", "GELISTIRICI")
+                                                .requestMatchers("/admin/account-links/**")
+                                                .hasAnyRole("SUPER_ADMIN", "KURUCU", "GELISTIRICI")
                                                 .requestMatchers("/admin/users", "/admin/ban-user",
                                                                 "/admin/update-role", "/admin/delete-user",
                                                                 "/admin/deleted-users", "/admin/restore-user",

@@ -104,6 +104,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 fetchSecurityViolations();
             } else if (targetId === 'banned-ips-section') {
                 fetchBannedIps();
+            } else if (targetId === 'account-links-section') {
+                if (typeof window.fetchAccountLinksClusters === 'function') window.fetchAccountLinksClusters();
             } else if (targetId === 'dmca-section') {
                 if (typeof window.loadDmcaNotices === 'function') window.loadDmcaNotices();
             } else if (targetId === 'messages-monitoring-section') {
@@ -417,7 +419,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     'hero-section', 'ad-section', 'commercial-section', 'calendar-section', 'upcoming-section',
                     'view-management-section', 'comments-section', 'user-section',
                     'announcement-section', 'update-notes-section', 'feedback-section', 'content-requests-section',
-                    'security-violations-section', 'banned-ips-section', 'system-settings-section', 'performance-section',
+                    'security-violations-section', 'banned-ips-section', 'account-links-section', 'system-settings-section', 'performance-section',
                     'whatsapp-section'
                 ];
                 translatorHiddenSections.forEach(section => {
@@ -451,6 +453,14 @@ document.addEventListener('DOMContentLoaded', function () {
             const reportsNavLink = document.getElementById('nav-user-reports');
             if (reportsNavLink && !canMonitorSafety) {
                 reportsNavLink.style.display = 'none';
+            }
+
+            // Account Links Visibility (ONLY SUPER_ADMIN, KURUCU, GELISTIRICI)
+            const accountLinksNavLink = document.getElementById('nav-account-links');
+            const accountLinksSection = document.getElementById('account-links-section');
+            if (!isSuperAdmin) {
+                if (accountLinksNavLink) accountLinksNavLink.style.display = 'none';
+                if (accountLinksSection) accountLinksSection.remove();
             }
 
             // WhatsApp Notification Service Visibility (ONLY SUPER_ADMIN & GELISTIRICI — hidden from KURUCU, ADMIN, CEVIRMEN)
@@ -5211,9 +5221,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
     window.openBanModal = function (userId, nickname) {
         currentBanUserId = userId;
-        document.getElementById('banUserPlaceholder').innerHTML = `<strong>${nickname}</strong> kullanıcısını yasaklamak üzeresiniz.`;
+        document.getElementById('banUserPlaceholder').innerHTML = `<strong>${escapeHtml(nickname)}</strong> kullanıcısını yasaklamak üzeresiniz.`;
         document.getElementById('banReason').value = '';
         banModal.classList.add('active');
+        if (typeof window.loadBanModalLinkedAccounts === 'function') {
+            window.loadBanModalLinkedAccounts(userId);
+        }
     };
 
     document.querySelectorAll('.close-ban-modal').forEach(btn => {
@@ -5223,6 +5236,39 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('confirmBanBtn').onclick = () => {
         const reason = document.getElementById('banReason').value.trim();
         if (!reason) return alert("Lütfen bir yasaklama nedeni giriniz!");
+        const linked = (typeof window.getBanModalLinkedSelection === 'function')
+            ? window.getBanModalLinkedSelection()
+            : { selectedUserIds: [], banSharedIps: false, sharedIps: [] };
+        if (linked.selectedUserIds.length > 0 || linked.banSharedIps) {
+            fetch('/admin/account-links/ban-linked', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    primaryUserId: currentBanUserId,
+                    userIds: linked.selectedUserIds,
+                    reason,
+                    banSharedIps: linked.banSharedIps,
+                    sharedIps: linked.sharedIps
+                })
+            }).then(async res => {
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.success) {
+                    let msg = `Yasaklanan hesaplar: ${(data.bannedAccounts || []).join(', ') || '-'}`;
+                    if (data.bannedIps && data.bannedIps.length) {
+                        msg += `\nYasaklanan IP'ler: ${data.bannedIps.join(', ')}`;
+                    }
+                    if (data.skipped && data.skipped.length) {
+                        msg += `\nKorunan hesaplar: ${data.skipped.map(s => `${s.nickname} (${s.reason})`).join(', ')}`;
+                    }
+                    alert(msg);
+                    if (banModal) banModal.classList.remove('active');
+                    fetchUsers();
+                } else {
+                    alert("Hata: " + (data.message || res.statusText));
+                }
+            }).catch(err => alert("Hata: " + err.message));
+            return;
+        }
         toggleUserBan(currentBanUserId, true, reason);
     };
 
@@ -5247,6 +5293,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 tbody.innerHTML = '';
                 users.forEach(user => {
                     const tr = document.createElement('tr');
+                    tr.setAttribute('data-user-id', user.id);
+                    tr.setAttribute('data-nickname', user.nickname || '');
                     const isBanned = user.isBanned;
                     const statusBadge = isBanned ?
                         '<span class="badge" style="background:#dc3545; color:#fff; padding:4px 8px; border-radius:4px; font-weight: 700;">Yasaklı</span>' :
@@ -5305,6 +5353,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     `;
                     tbody.appendChild(tr);
                 });
+                if (typeof window.enrichUserTableWithLinks === 'function') {
+                    window.enrichUserTableWithLinks();
+                }
             })
             .catch(err => console.error("User fetch error:", err));
 
@@ -5492,7 +5543,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }).then(res => {
             if (res.ok) {
                 alert(ban ? "Kullanıcı yasaklandı." : "Kullanıcının yasağı kaldırıldı.");
-                if (banModal) banModal.style.display = 'none';
+                if (banModal) banModal.classList.remove('active');
                 fetchUsers();
             } else {
                 res.text().then(msg => alert("Hata: " + msg));
@@ -6952,18 +7003,67 @@ document.addEventListener('DOMContentLoaded', function () {
     };
 
     /* ===========================================================
-       MESSAGES MONITORING
+       MESSAGES MONITORING (ACTIVE & DELETED ARCHIVE)
        =========================================================== */
     let allAdminConversations = [];
+    let allDeletedAdminConversations = [];
+    let currentMonitoringTab = 'active';
+
+    const tabActiveMonitoringBtn = document.getElementById('tabActiveMonitoringChats');
+    const tabDeletedMonitoringBtn = document.getElementById('tabDeletedMonitoringChats');
+
+    if (tabActiveMonitoringBtn && tabDeletedMonitoringBtn) {
+        tabActiveMonitoringBtn.addEventListener('click', () => {
+            currentMonitoringTab = 'active';
+            tabActiveMonitoringBtn.classList.add('btn-primary');
+            tabActiveMonitoringBtn.classList.remove('btn-secondary');
+            tabDeletedMonitoringBtn.classList.remove('btn-primary');
+            const header = document.getElementById('monitoringChatHeader');
+            const msgs = document.getElementById('monitoringMessages');
+            if (header) header.innerText = 'Sohbet seçilmedi';
+            if (msgs) msgs.innerHTML = '<div style="text-align:center; margin-top:100px; color:#666;"><i class="fas fa-comments" style="font-size:3rem; margin-bottom:15px;"></i><p>İzlemek istediğiniz bir sohbeti seçin</p></div>';
+            renderAdminConversations(allAdminConversations);
+        });
+        tabDeletedMonitoringBtn.addEventListener('click', () => {
+            currentMonitoringTab = 'deleted';
+            tabDeletedMonitoringBtn.classList.add('btn-primary');
+            tabActiveMonitoringBtn.classList.remove('btn-primary');
+            tabActiveMonitoringBtn.classList.add('btn-secondary');
+            const header = document.getElementById('monitoringChatHeader');
+            const msgs = document.getElementById('monitoringMessages');
+            if (header) header.innerText = 'Arşiv sohbet seçilmedi';
+            if (msgs) msgs.innerHTML = '<div style="text-align:center; margin-top:100px; color:#666;"><i class="fas fa-box-archive" style="font-size:3rem; margin-bottom:15px;"></i><p>Silinen / arşivlenen sohbeti seçin</p></div>';
+            fetchDeletedAdminConversations();
+        });
+    }
 
     function fetchAdminConversations() {
         fetch('/admin/messages/conversations')
             .then(res => res.json())
             .then(data => {
-                allAdminConversations = data;
-                renderAdminConversations(data);
+                allAdminConversations = Array.isArray(data) ? data : [];
+                if (currentMonitoringTab === 'active') {
+                    renderAdminConversations(allAdminConversations);
+                }
             })
             .catch(err => console.error("Admin conversions error:", err));
+
+        // Keep deleted badge count fresh
+        fetchDeletedAdminConversations(true);
+    }
+
+    function fetchDeletedAdminConversations(badgeOnly = false) {
+        fetch('/admin/messages/deleted-conversations')
+            .then(res => res.json())
+            .then(data => {
+                allDeletedAdminConversations = Array.isArray(data) ? data : [];
+                const badgeEl = document.getElementById('deletedMonitoringCountBadge');
+                if (badgeEl) badgeEl.innerText = String(allDeletedAdminConversations.length);
+                if (!badgeOnly && currentMonitoringTab === 'deleted') {
+                    renderDeletedAdminConversations(allDeletedAdminConversations);
+                }
+            })
+            .catch(err => console.error("Deleted conversations error:", err));
     }
 
     function renderAdminConversations(conversations) {
@@ -6972,7 +7072,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         listContainer.innerHTML = '';
 
-        if (conversations.length === 0) {
+        if (!conversations || conversations.length === 0) {
             listContainer.innerHTML = '<div style="padding:20px; text-align:center; color:#666;">Henüz konuşma yok.</div>';
             return;
         }
@@ -6984,14 +7084,16 @@ document.addEventListener('DOMContentLoaded', function () {
             const timestamp = new Date(conv.timestamp).toLocaleString('tr-TR', {
                 hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit'
             });
+            const sBan = conv.senderBanned ? ' <span style="color:#ff6b81;font-size:0.65rem;">[BAN]</span>' : '';
+            const rBan = conv.receiverBanned ? ' <span style="color:#ff6b81;font-size:0.65rem;">[BAN]</span>' : '';
 
             item.innerHTML = `
-                <div style="display:flex; justify-content:space-between; margin-bottom:5px;">
-                    <span style="font-weight:600; font-size:0.85rem; color:#eee;">${conv.senderNickname} & ${conv.receiverNickname}</span>
-                    <span style="font-size:0.65rem; color:#666;">${timestamp}</span>
+                <div style="display:flex; justify-content:space-between; margin-bottom:5px; gap:6px;">
+                    <span style="font-weight:600; font-size:0.85rem; color:#eee;">${escapeHtml(conv.senderNickname)}${sBan} & ${escapeHtml(conv.receiverNickname)}${rBan}</span>
+                    <span style="font-size:0.65rem; color:#666; white-space:nowrap;">${timestamp}</span>
                 </div>
                 <div style="font-size:0.75rem; color:#888; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-                    ${conv.content}
+                    ${escapeHtml(conv.content)}
                 </div>
             `;
 
@@ -6999,6 +7101,54 @@ document.addEventListener('DOMContentLoaded', function () {
                 document.querySelectorAll('.monitoring-item').forEach(i => i.classList.remove('active'));
                 item.classList.add('active');
                 loadAdminChatHistory(conv.senderId, conv.receiverId, conv.senderNickname, conv.receiverNickname);
+            };
+
+            listContainer.appendChild(item);
+        });
+    }
+
+    function renderDeletedAdminConversations(conversations) {
+        const listContainer = document.getElementById('monitoringList');
+        if (!listContainer) return;
+
+        listContainer.innerHTML = '';
+
+        if (!conversations || conversations.length === 0) {
+            listContainer.innerHTML = '<div style="padding:20px; text-align:center; color:#666;">Silinen / arşivlenen sohbet bulunmuyor.</div>';
+            return;
+        }
+
+        conversations.forEach(conv => {
+            const item = document.createElement('div');
+            item.className = 'monitoring-item';
+
+            const delDate = conv.deletedAt ? new Date(conv.deletedAt).toLocaleString('tr-TR', {
+                hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit'
+            }) : '-';
+            const u1Ban = conv.user1Banned ? ' <span style="color:#ff6b81;font-size:0.65rem;">[BAN]</span>' : '';
+            const u2Ban = conv.user2Banned ? ' <span style="color:#ff6b81;font-size:0.65rem;">[BAN]</span>' : '';
+            const scopeBadge = conv.deleteScope === 'ADMIN_PURGE'
+                ? '<span style="background:rgba(220,53,69,0.22);color:#fca5a5;padding:1px 6px;border-radius:4px;font-size:0.62rem;font-weight:700;">Yönetici Temizledi</span>'
+                : `<span style="background:rgba(245,158,11,0.2);color:#fcd34d;padding:1px 6px;border-radius:4px;font-size:0.62rem;font-weight:700;">Silen: ${escapeHtml(conv.deletedByLabel || '-')}</span>`;
+
+            item.innerHTML = `
+                <div style="display:flex; justify-content:space-between; margin-bottom:4px; gap:6px;">
+                    <span style="font-weight:600; font-size:0.84rem; color:#eee;">${escapeHtml(conv.user1Nickname)}${u1Ban} & ${escapeHtml(conv.user2Nickname)}${u2Ban}</span>
+                    <span style="font-size:0.64rem; color:#888; white-space:nowrap;">${delDate}</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:6px; margin-bottom:4px; flex-wrap:wrap;">
+                    ${scopeBadge}
+                    <span style="font-size:0.64rem; color:#94a3b8;">${escapeHtml(conv.msgCount)} mesaj</span>
+                </div>
+                <div style="font-size:0.74rem; color:#888; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                    ${escapeHtml(conv.lastContent || '')}
+                </div>
+            `;
+
+            item.onclick = () => {
+                document.querySelectorAll('.monitoring-item').forEach(i => i.classList.remove('active'));
+                item.classList.add('active');
+                loadDeletedAdminChatHistory(conv);
             };
 
             listContainer.appendChild(item);
@@ -7025,7 +7175,6 @@ document.addEventListener('DOMContentLoaded', function () {
                 messagesContainer.innerHTML = '';
                 messages.forEach(msg => {
                     const bubble = document.createElement('div');
-                    // In admin view, we don't have a "me", so we use sender nickname to distinguish
                     const isSender1 = msg.senderId === u1;
                     bubble.className = `monitoring-bubble ${isSender1 ? 'sent' : 'received'}`;
 
@@ -7033,9 +7182,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
                     bubble.innerHTML = `
                         <div style="font-weight:600; font-size:0.7rem; margin-bottom:2px; color:${isSender1 ? '#ff9800' : 'rgba(0,0,0,0.7)'}">
-                            ${msg.senderNickname}
+                            ${escapeHtml(msg.senderNickname)}
                         </div>
-                        <div>${msg.content}</div>
+                        <div>${escapeHtml(msg.content)}</div>
                         <div class="monitoring-info">${time} ${msg.isRead ? '• Görüldü' : ''}</div>
                     `;
                     messagesContainer.appendChild(bubble);
@@ -7048,17 +7197,74 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     }
 
+    function loadDeletedAdminChatHistory(conv) {
+        const messagesContainer = document.getElementById('monitoringMessages');
+        const header = document.getElementById('monitoringChatHeader');
+
+        if (header) {
+            const label = conv.deleteScope === 'ADMIN_PURGE' ? 'Yönetici Temizledi' : `Silen: ${conv.deletedByLabel || '-'}`;
+            header.innerText = `[ARŞİV] ${conv.user1Nickname} & ${conv.user2Nickname} (${label})`;
+        }
+        if (messagesContainer) messagesContainer.innerHTML = '<div style="text-align:center; margin-top:50px;"><i class="fas fa-spinner fa-spin"></i> Arşiv yükleniyor...</div>';
+
+        const params = new URLSearchParams({
+            deletedBy: conv.deletedByLabel || '',
+            scope: conv.deleteScope || ''
+        });
+        fetch(`/admin/messages/deleted-history/${conv.user1Id}/${conv.user2Id}?${params.toString()}`)
+            .then(res => res.json())
+            .then(messages => {
+                if (!messagesContainer) return;
+                messagesContainer.innerHTML = '';
+                if (!Array.isArray(messages) || messages.length === 0) {
+                    messagesContainer.innerHTML = '<div style="text-align:center; margin-top:50px; color:#888;">Arşiv mesajı bulunamadı.</div>';
+                    return;
+                }
+                messages.forEach(msg => {
+                    const bubble = document.createElement('div');
+                    const isSender1 = msg.senderId === conv.user1Id;
+                    bubble.className = `monitoring-bubble ${isSender1 ? 'sent' : 'received'}`;
+                    const time = msg.timestamp ? new Date(msg.timestamp).toLocaleString('tr-TR', {
+                        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+                    }) : '';
+                    bubble.innerHTML = `
+                        <div style="font-weight:600; font-size:0.7rem; margin-bottom:2px; color:${isSender1 ? '#ff9800' : 'rgba(0,0,0,0.7)'}">
+                            ${escapeHtml(msg.senderNickname)}
+                        </div>
+                        <div>${escapeHtml(msg.content)}</div>
+                        <div class="monitoring-info">${time}</div>
+                    `;
+                    messagesContainer.appendChild(bubble);
+                });
+                messagesContainer.scrollTop = messagesContainer.scrollHeight;
+            })
+            .catch(err => {
+                console.error("Deleted chat history load error:", err);
+                if (messagesContainer) messagesContainer.innerHTML = '<div style="color:red; text-align:center;">Arşiv yüklenirken hata oluştu!</div>';
+            });
+    }
+
     // Monitoring search
     const monitoringSearchInput = document.getElementById('monitoringSearch');
     if (monitoringSearchInput) {
         monitoringSearchInput.addEventListener('input', function () {
             const query = this.value.toLowerCase();
-            const filtered = allAdminConversations.filter(c =>
-                c.senderNickname.toLowerCase().includes(query) ||
-                c.receiverNickname.toLowerCase().includes(query) ||
-                c.content.toLowerCase().includes(query)
-            );
-            renderAdminConversations(filtered);
+            if (currentMonitoringTab === 'deleted') {
+                const filtered = allDeletedAdminConversations.filter(c =>
+                    (c.user1Nickname || '').toLowerCase().includes(query) ||
+                    (c.user2Nickname || '').toLowerCase().includes(query) ||
+                    (c.deletedByLabel || '').toLowerCase().includes(query) ||
+                    (c.lastContent || '').toLowerCase().includes(query)
+                );
+                renderDeletedAdminConversations(filtered);
+            } else {
+                const filtered = allAdminConversations.filter(c =>
+                    (c.senderNickname || '').toLowerCase().includes(query) ||
+                    (c.receiverNickname || '').toLowerCase().includes(query) ||
+                    (c.content || '').toLowerCase().includes(query)
+                );
+                renderAdminConversations(filtered);
+            }
         });
     }
     /* ===========================================================

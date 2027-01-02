@@ -165,6 +165,10 @@
                 <a href="#banned-ips-section" class="nav-link" data-section="banned-ips-section">
                     <i class="fas fa-ban"></i> <span>Yasaklı IP'ler</span>
                 </a>
+                <a href="#account-links-section" class="nav-link" data-section="account-links-section" id="nav-account-links">
+                    <i class="fas fa-user-secret"></i> <span>İlişkili Hesaplar</span>
+                    <span class="nav-badge" id="sidebar-account-links-badge" style="display:none; background: #dc3545; color: #fff; font-weight: 700; border-radius: 20px; padding: 2px 7px; font-size: 0.7rem; margin-left: auto;">0</span>
+                </a>
                 <a href="#dmca-section" class="nav-link" data-section="dmca-section" id="nav-dmca-section">
                     <i class="fas fa-scale-balanced"></i> <span>Telif / DMCA</span>
                     <span class="nav-badge" id="sidebar-dmca-pending-badge" style="display:none; background: #ef4444; color: #fff; font-weight: 700; border-radius: 20px; padding: 2px 7px; font-size: 0.7rem; margin-left: auto;">0</span>
@@ -2456,11 +2460,91 @@
                 </div>
             </section>
 
+            <!-- RELATED ACCOUNTS / MULTI-ACCOUNT DETECTION SECTION -->
+            <section id="account-links-section" class="admin-section" style="display: none;">
+                <div class="card">
+                    <div class="card-header" style="flex-wrap: wrap; gap: 12px;">
+                        <div>
+                            <h2><i class="fas fa-user-secret"></i> İlişkili Hesaplar (Çoklu Hesap Tespiti)</h2>
+                            <p style="margin: 4px 0 0 0; font-size: 0.82rem; color: #94a3b8;">
+                                WDI ve BLDizi üzerinden aynı IP veya tarayıcı cihaz çereziyle bağlanan hesapları yalnızca yetkili yöneticilere gösterir.
+                            </p>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-secondary" id="accountLinksRefreshBtn">
+                            <i class="fas fa-sync-alt"></i> Yenile
+                        </button>
+                    </div>
+
+                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px;">
+                        <div style="padding:14px; border-radius:10px; background:rgba(15,23,42,0.7); border:1px solid rgba(255,255,255,0.08);">
+                            <div style="font-size:0.74rem; color:#94a3b8; text-transform:uppercase;">İzlenen Hesap</div>
+                            <div id="alStatTrackedUsers" style="font-size:1.5rem; font-weight:700; color:#fff; margin-top:4px;">0</div>
+                        </div>
+                        <div style="padding:14px; border-radius:10px; background:rgba(15,23,42,0.7); border:1px solid rgba(255,255,255,0.08);">
+                            <div style="font-size:0.74rem; color:#94a3b8; text-transform:uppercase;">Şüpheli Eşleşme</div>
+                            <div id="alStatFlaggedPairs" style="font-size:1.5rem; font-weight:700; color:#fcd34d; margin-top:4px;">0</div>
+                        </div>
+                        <div style="padding:14px; border-radius:10px; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.28);">
+                            <div style="font-size:0.74rem; color:#fca5a5; text-transform:uppercase;">Yüksek Risk</div>
+                            <div id="alStatHighRisk" style="font-size:1.5rem; font-weight:700; color:#f87171; margin-top:4px;">0</div>
+                        </div>
+                        <div style="padding:14px; border-radius:10px; background:rgba(220,53,69,0.16); border:1px solid rgba(220,53,69,0.4);">
+                            <div style="font-size:0.74rem; color:#fecaca; text-transform:uppercase;">Banlıya Bağlı Aktif</div>
+                            <div id="alStatBannedLinked" style="font-size:1.5rem; font-weight:700; color:#ff6b6b; margin-top:4px;">0</div>
+                        </div>
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:14px;">
+                        <input type="text" id="accountLinksSearchInput" placeholder="Nickname, email veya IP ara..."
+                            style="flex:1; min-width:210px; padding:8px 12px; border-radius:8px; background:rgba(15,23,42,0.85); color:#fff; border:1px solid rgba(255,255,255,0.15); font-size:0.86rem;">
+                        <select id="accountLinksLevelFilter"
+                            style="padding:8px 12px; border-radius:8px; background:rgba(15,23,42,0.85); color:#fff; border:1px solid rgba(255,255,255,0.15); font-size:0.85rem;">
+                            <option value="ALL">Tüm Seviyeler</option>
+                            <option value="MEDIUM">Orta ve Yüksek</option>
+                            <option value="HIGH">Sadece Yüksek Risk</option>
+                        </select>
+                        <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.82rem; color:#cbd5e1; cursor:pointer;">
+                            <input type="checkbox" id="accountLinksOnlyBanned"> Banlı hesap içerenler
+                        </label>
+                        <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.82rem; color:#cbd5e1; cursor:pointer;">
+                            <input type="checkbox" id="accountLinksIncludeDismissed"> Yoksayılanları göster
+                        </label>
+                    </div>
+
+                    <div class="table-container">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Hesap A</th>
+                                    <th>Hesap B</th>
+                                    <th>Risk &amp; Eşleşme Nedeni</th>
+                                    <th>Son Ortak Görülme</th>
+                                    <th>Durum</th>
+                                    <th>İşlem</th>
+                                </tr>
+                            </thead>
+                            <tbody id="accountLinksTableBody">
+                                <tr><td colspan="6" style="text-align:center;padding:24px;color:#94a3b8;">İlişkili hesapları görmek için yenileyin.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
             <!-- MESSAGES MONITORING SECTION -->
             <section id="messages-monitoring-section" class="admin-section" style="display: none;">
                 <div class="card">
-                    <div class="card-header">
+                    <div class="card-header" style="flex-wrap: wrap; gap: 12px;">
                         <h2><i class="fas fa-comment-medical"></i> Kullanıcı Yazışma İzleme</h2>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button type="button" id="tabActiveMonitoringChats" class="btn btn-sm btn-primary" style="padding:6px 14px; border-radius:8px;">
+                                Aktif Sohbetler
+                            </button>
+                            <button type="button" id="tabDeletedMonitoringChats" class="btn btn-sm btn-secondary" style="padding:6px 14px; border-radius:8px; background:rgba(231,76,60,0.16); color:#fca5a5; border:1px solid rgba(231,76,60,0.38);">
+                                <i class="fas fa-trash-can-arrow-up"></i> Silinen Sohbetler
+                                <span id="deletedMonitoringCountBadge" class="section-badge" style="margin-left:6px; background:#dc3545; color:#fff;">0</span>
+                            </button>
+                        </div>
                     </div>
                     <div class="monitoring-container">
                         <div class="monitoring-sidebar">
@@ -3750,6 +3834,18 @@
                     <textarea id="banReason" rows="3" placeholder="Yasaklama nedenini giriniz..." class="form-control"
                         style="width: 100%; padding: 10px; border-radius: 8px; background: rgba(255,255,255,0.05); color: #fff; border: 1px solid rgba(255,255,255,0.18); background: rgba(14,14,18,0.9); font-family: inherit; font-size: 14px; outline: none; transition: all 0.3s ease;"></textarea>
                 </div>
+                <div id="banModalLinkedBox" style="display:none; margin-top:14px; padding:12px; border-radius:10px; background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.32);">
+                    <div style="font-size:0.84rem; font-weight:700; color:#fcd34d; margin-bottom:8px;">
+                        <i class="fas fa-user-secret"></i> İlişkili Hesaplar (isteğe bağlı seçin)
+                    </div>
+                    <div id="banModalLinkedList" style="display:flex; flex-direction:column; gap:6px; max-height:170px; overflow-y:auto;"></div>
+                    <div id="banModalIpOptionWrap" style="display:none; margin-top:10px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.08);">
+                        <label style="display:flex; align-items:center; gap:8px; font-size:0.8rem; color:#fca5a5; cursor:pointer;">
+                            <input type="checkbox" id="banModalAlsoBanIps">
+                            <span id="banModalIpListLabel">Ortak IP'leri de yasakla</span>
+                        </label>
+                    </div>
+                </div>
             </div>
             <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
                 <button type="button" class="btn btn-secondary close-ban-modal"
@@ -4313,8 +4409,20 @@
         </div>
     </div>
 
-    <script src="/panel/js/panel.js?v=30"></script>
+    <!-- Account Link Detail Modal -->
+    <div id="accountLinkDetailModal" class="modal" style="display:none; align-items:center; justify-content:center;">
+        <div class="modal-content" style="max-width: 780px; width: 94%; max-height: 86vh; overflow-y: auto;">
+            <div class="modal-header">
+                <h2 id="accountLinkDetailTitle" style="font-size:1.05rem;">İlişkili Hesap &amp; Erişim Geçmişi</h2>
+                <button type="button" class="close-modal" onclick="window.closeAccountLinkDetailModal()" aria-label="Kapat">&times;</button>
+            </div>
+            <div class="modal-body" id="accountLinkDetailBody"></div>
+        </div>
+    </div>
+
+    <script src="/panel/js/panel.js?v=32"></script>
     <script src="/panel/js/whatsappPanel.js?v=4"></script>
+    <script src="/panel/js/accountLinksPanel.js?v=1"></script>
 </body>
 
 </html>

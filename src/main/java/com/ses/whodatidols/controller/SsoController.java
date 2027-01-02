@@ -21,6 +21,9 @@ public class SsoController {
 
     private final PersonRepository personRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ses.whodatidols.service.AccountLinkService accountLinkService;
+
     public SsoController(PersonRepository personRepository) {
         this.personRepository = personRepository;
     }
@@ -34,6 +37,7 @@ public class SsoController {
     public ResponseEntity<Void> ssoLogin(
             @RequestParam("ticket") String ticket,
             @RequestParam(value = "redirect", defaultValue = "/") String redirect,
+            jakarta.servlet.http.HttpServletRequest request,
             HttpServletResponse response) {
 
         String safeRedirect = sanitizeRedirect(redirect);
@@ -65,6 +69,10 @@ public class SsoController {
                         .sameSite("Lax")
                         .build();
                 response.addHeader(HttpHeaders.SET_COOKIE, springCookie.toString());
+                if (accountLinkService != null) {
+                    accountLinkService.recordAuthEvent(request, response, result.get("userId"),
+                            cookieVal, "whodatidols", "SSO");
+                }
             }
         } catch (Exception e) {
             System.err.println("SSO Login error: " + e.getMessage());
@@ -138,6 +146,7 @@ public class SsoController {
     @ResponseBody
     public ResponseEntity<Map<String, Object>> exchangeSsoTicket(
             @RequestBody Map<String, String> body,
+            jakarta.servlet.http.HttpServletRequest request,
             HttpServletResponse response) {
 
         String ticket = body != null ? body.get("ticket") : null;
@@ -168,6 +177,10 @@ public class SsoController {
                     .sameSite("Lax")
                     .build();
             response.addHeader(HttpHeaders.SET_COOKIE, springCookie.toString());
+            if (accountLinkService != null) {
+                accountLinkService.recordAuthEvent(request, response, result.get("userId"),
+                        cookieVal, "whodatidols", "SSO");
+            }
 
             return ResponseEntity.ok(result);
         } else {

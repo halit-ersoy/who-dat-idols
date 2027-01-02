@@ -4400,9 +4400,23 @@ public class AdminController {
                                                                                        @PathVariable("u2") UUID u2) {
 
 
-        return ResponseEntity.ok(messageRepository.getChatHistory(u1, u2));
+        return ResponseEntity.ok(messageRepository.getChatHistoryForAdmin(u1, u2));
 
 
+    }
+
+    @GetMapping("/messages/deleted-conversations")
+    public ResponseEntity<List<Map<String, Object>>> getDeletedConversations() {
+        return ResponseEntity.ok(messageRepository.getDeletedConversations());
+    }
+
+    @GetMapping("/messages/deleted-history/{u1}/{u2}")
+    public ResponseEntity<List<Map<String, Object>>> getDeletedChatHistory(
+            @PathVariable("u1") UUID u1,
+            @PathVariable("u2") UUID u2,
+            @RequestParam(value = "deletedBy", defaultValue = "") String deletedBy,
+            @RequestParam(value = "scope", defaultValue = "") String scope) {
+        return ResponseEntity.ok(messageRepository.getDeletedChatHistory(u1, u2, deletedBy, scope));
     }
 
 

@@ -53,6 +53,9 @@ public class HomeController {
     private final jakarta.servlet.http.HttpServletRequest request;
     private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
     private final SeoService seoService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ses.whodatidols.service.AccountLinkService accountLinkService;
     private final com.ses.whodatidols.service.CustomPageService customPageService;
 
     @org.springframework.beans.factory.annotation.Value("${media.profile.images.path}")
@@ -680,6 +683,10 @@ public class HomeController {
                             .sameSite("Lax")
                             .build();
                     response.addHeader(HttpHeaders.SET_COOKIE, springCookie.toString());
+                    if (accountLinkService != null) {
+                        accountLinkService.recordAuthEvent(request, response, result.get("userId"),
+                                cookieObj.toString(), "whodatidols", "REGISTER");
+                    }
                 }
                 return ResponseEntity.ok(result);
             } else {
@@ -811,6 +818,10 @@ public class HomeController {
                     authCookie.setMaxAge(7 * 24 * 60 * 60);
                     authCookie.setSecure(true);
                     response.addCookie(authCookie);
+                    if (accountLinkService != null) {
+                        accountLinkService.recordAuthEvent(request, response, result.get("userId"),
+                                cookieObj.toString(), "whodatidols", "LOGIN");
+                    }
                 }
                 return ResponseEntity.ok(result);
             } else if (Boolean.TRUE.equals(result.get("recoveryRequired"))) {
@@ -940,6 +951,10 @@ public class HomeController {
                             .sameSite("Lax")
                             .build();
                     response.addHeader(HttpHeaders.SET_COOKIE, springCookie.toString());
+                    if (accountLinkService != null) {
+                        accountLinkService.recordAuthEvent(this.request, response, result.get("userId"),
+                                cookieObj.toString(), "whodatidols", "RECOVERY");
+                    }
                 }
                 return ResponseEntity.ok(result);
             }

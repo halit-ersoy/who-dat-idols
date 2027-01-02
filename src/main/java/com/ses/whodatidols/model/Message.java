@@ -20,6 +20,10 @@ public class Message {
     private String receiverRole;
     private boolean senderVerified;
     private boolean receiverVerified;
+    private boolean senderBanned;
+    private boolean receiverBanned;
+    private boolean senderDeleted;
+    private boolean receiverDeleted;
 
     public Message() {
     }
@@ -134,5 +138,37 @@ public class Message {
 
     public void setReceiverVerified(boolean receiverVerified) {
         this.receiverVerified = receiverVerified;
+    }
+
+    public boolean isSenderBanned() {
+        return senderBanned;
+    }
+
+    public void setSenderBanned(boolean senderBanned) {
+        this.senderBanned = senderBanned;
+    }
+
+    public boolean isReceiverBanned() {
+        return receiverBanned;
+    }
+
+    public void setReceiverBanned(boolean receiverBanned) {
+        this.receiverBanned = receiverBanned;
+    }
+
+    public boolean isSenderDeleted() {
+        return senderDeleted;
+    }
+
+    public void setSenderDeleted(boolean senderDeleted) {
+        this.senderDeleted = senderDeleted;
+    }
+
+    public boolean isReceiverDeleted() {
+        return receiverDeleted;
+    }
+
+    public void setReceiverDeleted(boolean receiverDeleted) {
+        this.receiverDeleted = receiverDeleted;
     }
 }
